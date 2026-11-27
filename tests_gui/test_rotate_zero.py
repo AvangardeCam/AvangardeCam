@@ -1,7 +1,8 @@
 # GUI test: CAM > Rotate 0-Point 90°, 180° and by an angle typed in its
 # window. The details show the rotation, the stock turns with the setup's
 # axes, the view follows the zero point, Undo names the step and takes it
-# back, the window remembers the angle.
+# back, the window remembers the angle. The part stays where it was on the
+# screen: the camera turns with the zero point.
 #
 # Run like test_layout.py (see README.md).
 import os
@@ -17,6 +18,7 @@ OUT = os.environ.get("AC_TEST_OUT", tempfile.gettempdir())
 STEP = os.environ.get("AC_STEP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "demo_bridge.step")
 LOG = open(os.path.join(OUT, "test_rotate_zero.txt"), "w")
 FAILURES = []
+SEEN_SCREEN = []
 
 
 def log(*args):
@@ -83,6 +85,10 @@ def job():
     return cam().find_job(doc())
 
 
+def view():
+    return FreeCADGui.ActiveDocument.ActiveView
+
+
 def rows():
     return dict(layout().panel.view.rows())
 
@@ -122,6 +128,17 @@ def modal(fn, ms=600):
     later(ms, run)
 
 
+def on_screen():
+    """Where the corners of the part are on the screen (pixels)."""
+    shape = cam().models(doc())[0].Shape
+    return [view().getPointOnScreen(scene().to_view(doc(), v.Point)) for v in shape.Vertexes]
+
+
+def same_on_screen(before, text):
+    worst = max(abs(a - c) + abs(b - d) for (a, b), (c, d) in zip(before, on_screen()))
+    check(worst <= 2, "{}: the part stays where it was on the screen (off by {} px)".format(text, worst))
+
+
 @safe
 def step1():
     mw().setGeometry(0, 0, 1920, 1080)
@@ -143,6 +160,7 @@ def step2():
         check(b is not None and b.isVisible() and b.isEnabled(), "ribbon: {} shown".format(key))
     check(view_x_axis() == (1.0, 0.0, 0.0), "the view: the part's X to the right")
     shot("01_before")
+    SEEN_SCREEN[:] = on_screen()
     button("cam_rotate_zero_90").click()
     later(800, step3)
 
@@ -156,6 +174,7 @@ def step3():
     check(cam().zero(job()).Base.isEqual(ZERO, 1e-9), "turned about X0 Y0, the zero point stays")
     # the new X is the part's Y: the part's X now points down the view's -Y
     check(view_x_axis() == (0.0, -1.0, 0.0), "the view follows: {}".format(view_x_axis()))
+    same_on_screen(SEEN_SCREEN, "turned 90°")
     tip = layout().ribbon.undo_button.tooltip()
     check(tip == "Undo: Rotate 0-Point (Ctrl+Z)", "Undo names the step: {}".format(tip))
     shot("02_rotated_90")
@@ -182,6 +201,7 @@ def step4():
 @safe
 def step5():
     check(rows().get("Rotation about Z") == "-60°", "30° more: {}".format(rows().get("Rotation about Z")))
+    same_on_screen(SEEN_SCREEN, "turned by a typed angle")
     check(avangardecam.params().GetFloat("LastZeroRotation", 0.0) == 30.0, "the angle is remembered")
     shot("03_rotated_minus_60")
     layout().ribbon.undo_button.click()
