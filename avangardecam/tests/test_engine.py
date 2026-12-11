@@ -1751,7 +1751,11 @@ class TestEngine(unittest.TestCase):
         helices = [c for c in op.Path.Commands if c.Name in ("G2", "G3") and "Z" in c.Parameters]
         self.assertTrue(helices, "into the pocket on a helix")
         # FreeCAD's own values follow the user's, for expert mode
-        self.assertEqual((op.ModelAwareExperiment, op.UseHelixArcs, op.StepOver), (True, True, 20))
+        from avangardecam.engine import freecad_versions as versions
+
+        self.assertEqual((op.ModelAwareExperiment, versions.get_property(op, versions.STEP_OVER)), (True, 20))
+        if "UseHelixArcs" in op.PropertiesList:  # FreeCAD 1.1; 26.3 always makes arcs
+            self.assertTrue(op.UseHelixArcs)
         self.assertAlmostEqual(op.FinalDepth.Value, -5.0)
         self.assertAlmostEqual(op.StartDepth.Value, 1.0)
         self.assertAlmostEqual(op.SafeHeight.Value, 3.0)
@@ -1833,6 +1837,37 @@ class TestEngine(unittest.TestCase):
         self.assertCleared(cuts[0.1], grid, 3.1, "the stock over the plate")
         conventional, climb = self.taken_off(cuts[0.1], (b.x_min, b.y_min, b.x_max, b.y_max), 3.0)
         self.assertLess(conventional, 0.01 * (conventional + climb), "climb milling")
+
+    def test_adaptive_floor_area_joined_keeps_its_holes(self):
+        """A user's block with a slot: around the
+        slot's floor, on its own level, the area had the two strips of the
+        top beside it as holes; joined with the area out of the stock (for
+        the tool to come in from beside it), FreeCAD 26.3's
+        DraftGeomUtils.concatenate gave it without its holes (on that
+        model only, 0.4 µm off round numbers): the tool took 2.1 mm off
+        the top. A join taking in more than its parts is not used."""
+        import DraftGeomUtils
+        import Part
+
+        from avangardecam.engine import adaptive
+
+        region = Part.makePlane(20, 20, FreeCAD.Vector(-10, -10, 0)).cut(Part.makePlane(4, 4, FreeCAD.Vector(3, -2, 0)))
+        more = Part.makePlane(20, 6, FreeCAD.Vector(-10, 10, 0))
+        models = Part.makePlane(4, 4, FreeCAD.Vector(3, -2, 0))
+
+        def without_holes(shape):  # as 26.3 gave it: the largest outline filled
+            outlines = [Part.Face(Part.Wire(edges)) for edges in Part.sortEdges(DraftGeomUtils.getBoundary(shape))]
+            return max(outlines, key=lambda face: face.Area)
+
+        original = DraftGeomUtils.concatenate
+        DraftGeomUtils.concatenate = without_holes
+        try:
+            faces = adaptive._joining(region, more, models)
+        finally:
+            DraftGeomUtils.concatenate = original
+        self.assertIsNotNone(faces)
+        self.assertAlmostEqual(sum(f.Area for f in faces), 400 - 16 + 120, places=3)
+        self.assertLess(sum(f.common(models).Area for f in faces), 1e-6, "the model above stays out")
 
     def test_adaptive_floor_level_arcs_meeting_in_the_stock(self):
         """A demo plate: two pockets 3.5 deep
@@ -1938,12 +1973,14 @@ class TestEngine(unittest.TestCase):
         path2d = PathAdaptive.convertTo2d(engine_adaptive._discretized(circle))
         stock2d = [[(-50.0, -50.0), (50.0, -50.0), (50.0, 50.0), (-50.0, 50.0)]]
         inside = area.AdaptiveOperationType.ClearingInside
-        self.assertEqual(engine_adaptive._clear(obj, adaptive, 6.0, 1.5, inside, stock2d, path2d), [], "libarea: no way in on ¼")
+        old_libarea = hasattr(area.Adaptive2d(), "helixRampDiameter")  # FreeCAD 1.1
+        if old_libarea:
+            self.assertEqual(engine_adaptive._clear(obj, adaptive, 6.0, 1.5, inside, stock2d, path2d), [], "libarea: no way in on ¼")
         cleared = engine_adaptive._clear_area(obj, adaptive, 6.0, inside, stock2d, path2d)
-        self.assertEqual(len(cleared), 1, "in on ⅛")
+        self.assertEqual(len(cleared), 1, "in on ⅛" if old_libarea else "in (FreeCAD 26.3's libarea: on ¼ already)")
         helix, start, paths = cleared[0]
         self.assertIsNotNone(helix)
-        self.assertLessEqual(math.dist(helix, start), 0.375 + 1e-6, "a helix Ø0.75")
+        self.assertLessEqual(math.dist(helix, start), (0.375 if old_libarea else 0.75) + 1e-6, "a helix Ø0.75 (26.3: Ø1.5)")
         # the tool's centre within 4 - 0.2 - 3 of the counterbore's (and libarea's tolerance)
         far = max(math.dist(p, centre) for _kind, points in paths for p in points + (start,))
         self.assertLessEqual(far, 0.8 + 0.1, "Finish XY left on the wall")

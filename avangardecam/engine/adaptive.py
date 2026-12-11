@@ -35,6 +35,7 @@ import Part
 import Path
 import Path.Op.Adaptive as PathAdaptive
 
+from avangardecam.engine import freecad_versions as versions
 from avangardecam.model import clearing
 from avangardecam.model import nc
 from avangardecam.model import start_stock
@@ -136,6 +137,23 @@ def under(faces, areas):
     return [f for f in faces if any(_flat(f).common(a).Area > 1e-6 for a in flats)]
 
 
+def _fused_as_solids(flats):
+    """The union of level faces on Z0 by way of solids: each made 1 mm thick,
+    fused, and the bottom of the fusion taken. On FreeCAD 26.3 a fusion of
+    the overlapping faces themselves loses its area in removeSplitter (the
+    plate of test_solid_projection_beside_a_side_hole: 0 mm² of 800)."""
+    import FreeCAD
+
+    solids = [f.extrude(FreeCAD.Vector(0, 0, 1)) for f in flats]
+    fused = (solids[0].fuse(solids[1:]) if len(solids) > 1 else solids[0]).removeSplitter()
+    bottoms = [
+        f for f in fused.Faces if f.Surface.TypeId == "Part::GeomPlane" and abs(f.BoundBox.ZMax) < 1e-7 and abs(f.BoundBox.ZMin) < 1e-7
+    ]
+    if not bottoms:
+        return Part.Shape()
+    return bottoms[0] if len(bottoms) == 1 else Part.makeCompound(bottoms)
+
+
 def solid_projection(shape, z):
     """What the tool sees of shape above z, flat on Z0: FreeCAD's
     _getSolidProjection made safe.
@@ -167,7 +185,10 @@ def solid_projection(shape, z):
         return Part.Shape()
     fused = seen[0].fuse(seen[1:]) if len(seen) > 1 else seen[0]
     result = DraftGeomUtils.concatenate(fused.removeSplitter())
-    if result.isNull() or not result.isValid() or result.Area < max(f.Area for f in seen) - 1e-6:
+    largest = max(f.Area for f in seen)
+    if result.isNull() or not result.isValid() or result.Area < largest - 1e-6:
+        result = _fused_as_solids(seen)  # FreeCAD 26.3: the faces' union above comes out empty
+    if result.isNull() or not result.isValid() or result.Area < largest - 1e-6:
         from avangardecam.engine import freecad_cam
 
         raise freecad_cam.ProjectError(
@@ -437,6 +458,8 @@ def _joining(region, more, models):
     would have kept its radius off it."""
     fused = DraftGeomUtils.concatenate(region.fuse(more).removeSplitter())
     faces = _taking_in(fused, region)
+    if faces is not None and not _within(faces, (region, more)):
+        faces = None  # FreeCAD 26.3's concatenate fills the holes (the models above): see _within
     if faces is None:
         joined = Path.Area(Accuracy=0.001)
         joined.add(region, op=0)
@@ -445,6 +468,21 @@ def _joining(region, more, models):
     if faces is None:
         return None
     return [_without_slivers(face, models) for face in faces]
+
+
+def _within(faces, parts):
+    """Whether faces (flat on Z0) take in nothing but parts. On FreeCAD
+    26.3 DraftGeomUtils.concatenate gives a face without its holes (and
+    the holes as faces of their own): around the floor of a slot between
+    two strips of the top (a user's block; the strips the model's above
+    the floor's level) the tool took 2.1 mm off the top."""
+    for face in faces:
+        rest = face
+        for part in parts:
+            rest = rest.cut(part)
+        if rest.Faces and rest.Area > 1e-6:
+            return False
+    return True
 
 
 def _taking_in(shape, region):
@@ -637,7 +675,7 @@ def _clear(obj, adaptive, tool_diameter_mm, helix_mm, kind, stock2d, path2d):
     a2d = area.Adaptive2d()
     a2d.stepOverFactor = 0.01 * adaptive.step_over_percent
     a2d.toolDiameter = tool_diameter_mm
-    a2d.helixRampDiameter = helix_mm  # 0: the tool's diameter
+    versions.adaptive_helix(a2d, helix_mm, tool_diameter_mm)  # 0: the tool's diameter
     a2d.keepToolDownDistRatio = float(obj.KeepToolDownRatio)
     a2d.stockToLeave = adaptive.finish_xy_mm
     a2d.tolerance = max(0.001, float(obj.Tolerance))
@@ -645,7 +683,7 @@ def _clear(obj, adaptive, tool_diameter_mm, helix_mm, kind, stock2d, path2d):
     a2d.finishingProfile = adaptive.finishing_pass
     a2d.opType = kind
     result = []
-    for found in a2d.Execute(stock2d, path2d, lambda _paths: False):
+    for found in versions.adaptive_execute(a2d, stock2d, path2d, lambda _paths: False):
         paths = tuple(
             (kinds[motion], tuple((float(x), float(y)) for x, y in points))
             for motion, points in found.AdaptivePaths

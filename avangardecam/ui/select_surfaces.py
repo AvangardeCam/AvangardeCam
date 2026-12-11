@@ -11,6 +11,7 @@ names them ("Part__Feature.Face1"); hidden parts are left out.
 
 import FreeCAD
 import FreeCADGui
+from PySide import QtCore, QtWidgets
 
 from avangardecam import tr
 from avangardecam.engine import freecad_cam as cam
@@ -89,13 +90,43 @@ class _FirstInMenu:
         return [{"insert": COMMAND, "menuItem": first}, {"insert": "Separator", "menuItem": first}]
 
 
+class _BackToTop(QtCore.QObject):
+    """FreeCAD 26.3's Part adds Appearance per Face over the command after
+    the manipulator ran, when faces are picked: the command and its
+    separator are moved back to the top as the menu shows."""
+
+    def eventFilter(self, watched, event):
+        if event.type() == QtCore.QEvent.Show and isinstance(watched, QtWidgets.QMenu):
+            workbench = FreeCADGui.activeWorkbench()
+            if workbench is not None and workbench.name() == WORKBENCH:
+                _to_top(watched)
+        return False
+
+
+def _to_top(menu):
+    actions = menu.actions()
+    text = tr("Select all surfaces")
+    index = next((i for i, a in enumerate(actions) if a.text().replace("&", "") == text), None)
+    if not index or index + 1 >= len(actions) or not actions[index + 1].isSeparator():
+        return
+    ours, separator = actions[index], actions[index + 1]
+    for action in (ours, separator):
+        menu.removeAction(action)
+    menu.insertAction(actions[0], ours)
+    menu.insertAction(actions[0], separator)
+
+
 _manipulator = None
+_back_to_top = None
 
 
 def register():
-    global _manipulator
+    global _manipulator, _back_to_top
     if COMMAND not in FreeCADGui.listCommands():
         FreeCADGui.addCommand(COMMAND, SelectAllSurfaces())
     if _manipulator is None:
         _manipulator = _FirstInMenu()
         FreeCADGui.addWorkbenchManipulator(_manipulator)
+    if _back_to_top is None:
+        _back_to_top = _BackToTop(QtWidgets.QApplication.instance())
+        QtWidgets.QApplication.instance().installEventFilter(_back_to_top)

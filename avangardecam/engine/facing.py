@@ -36,6 +36,7 @@ import Path.Op.Adaptive as PathAdaptive
 import Path.Op.MillFace as PathMillFace
 
 from avangardecam.engine import freecad_cam as cam
+from avangardecam.engine import freecad_versions as versions
 from avangardecam.model import facing as model_facing
 from avangardecam.model import nc
 from avangardecam.model import operations as model_operations
@@ -459,7 +460,7 @@ def sync(job, op):
     cam._set_heights(job, op, top)
     op.BoundaryShape = "Stock"
     op.ClearingPattern = "ZigZag" if facing.pattern == model_facing.ZIGZAG else "Line"
-    op.ZigZagAngle = 0.0 if facing.axes()[0][0] == 0 else 90.0
+    versions.set_property(op, versions.ZIGZAG_ANGLE, 0.0 if facing.axes()[0][0] == 0 else 90.0)
     op.StepOver = int(round(facing.step_over_percent))
     op.ExcludeRaisedAreas = True
     op.CutMode = "Climb"

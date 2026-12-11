@@ -363,7 +363,7 @@ def step8():
     log("  setup 2 details:", panel().view.rows())
     check(r.get("Tool axis") == "Y− (from the front)", "details: tool from the front")
     # the view is in setup 2's coordinates: the front faces up, FreeCAD's Top is the machine's
-    root = FreeCADGui.ActiveDocument.ActiveView.getSceneGraph()
+    root = scene().frame_parent(FreeCADGui.ActiveDocument.ActiveView)
     frames = [root.getChild(i) for i in range(root.getNumChildren()) if root.getChild(i).getName() == "AvangardeCamSetupFrame"]  # fmt: skip
     check(len(frames) == 1, "one setup frame on top of the view's scene")
     up = scene().view_placement(doc()).Rotation.multVec(FreeCAD.Vector(0, -1, 0))

@@ -12,7 +12,7 @@ import traceback
 import FreeCAD
 import FreeCADGui
 import avangardecam
-from PySide import QtCore, QtGui
+from PySide import QtCore, QtGui, QtWidgets
 
 OUT = os.environ.get("AC_TEST_OUT", tempfile.gettempdir())
 STEP = os.environ.get("AC_STEP") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "demo_bridge.step")
@@ -126,7 +126,18 @@ def step3():
 def step4():
     window = simulation().simulator_window()
     check(window is not None, "the simulator window is open")
-    if window is not None:
+    if window is not None and not isinstance(window, QtGui.QWindow):
+        # FreeCAD 26.3: the simulator is a tab of the main window with its own buttons
+        title = simulation().window_title(window)
+        check(title == "Simulation - Setup 1", "titled after the setup: " + title)
+        check(window.mdiArea().activeSubWindow() is window, "the simulator's tab is shown")
+        shot("01_simulation")
+        play_button = window.findChild(QtWidgets.QToolButton, "playButton")
+        check(play_button is not None, "with its play button")
+        if play_button is not None:
+            play_button.click()
+        later(8000, step5)
+    elif window is not None:
         check(window.title() == "Simulation - Setup 1", "titled after the setup: " + window.title())
         g, m = window.geometry(), mw().frameGeometry()
         log("  window", g, "main", m, "modal", window.modality())

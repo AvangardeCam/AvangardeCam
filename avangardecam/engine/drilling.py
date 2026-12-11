@@ -19,6 +19,8 @@ import Path.Base.FeedRate as PathFeedRate
 import Path.Base.Generator.drill as drill
 import Path.Op.Drilling as PathDrilling
 
+from avangardecam.engine import freecad_versions as versions
+
 
 class Drilling(PathDrilling.ObjectDrilling):
     def __init__(self, obj, name, parentJob, tc=None):
@@ -42,15 +44,16 @@ class Drilling(PathDrilling.ObjectDrilling):
         if not moves:  # not one of AvangardeCam's drillings
             return super().circularHoleExecute(obj, holes)
         # as FreeCAD's Drilling, with the retract plane (R) over each hole's own top
-        retract = obj.RetractHeight.Value - obj.StartDepth.Value
+        retract = versions.get_property(obj, versions.RETRACT_HEIGHT).Value - obj.StartDepth.Value
         self.commandlist.append(Path.Command("(Begin Drilling)"))
         self.commandlist.append(Path.Command("G90"))
         self.commandlist.append(Path.Command("G0", {"Z": obj.ClearanceHeight.Value}))
-        obj.RetractMode = "G99" if obj.KeepToolDown else "G98"
-        self.commandlist.append(Path.Command(obj.RetractMode))
+        mode = "G99" if obj.KeepToolDown else "G98"
+        versions.set_property(obj, "RetractMode", mode)  # FreeCAD 1.1
+        self.commandlist.append(Path.Command(mode))
         dwell = float(obj.DwellTime) if obj.DwellEnabled else 0.0
         peck = float(obj.PeckDepth.Value) if obj.PeckEnabled else 0.0
-        chip_break = obj.chipBreakEnabled and obj.PeckEnabled
+        chip_break = versions.get_property(obj, versions.CHIP_BREAK, False) and obj.PeckEnabled
         first = True
         for x, y, top, tip in moves:
             self.commandlist.append(Path.Command("G0", {"X": x, "Y": y}))
@@ -60,7 +63,7 @@ class Drilling(PathDrilling.ObjectDrilling):
             edge = Part.makeLine(FreeCAD.Vector(x, y, top), FreeCAD.Vector(x, y, tip))
             try:
                 commands = drill.generate(
-                    edge, dwell, peck, 1, float(top + retract), chipBreak=chip_break, feedRetract=obj.feedRetractEnabled
+                    edge, dwell, peck, 1, float(top + retract), chipBreak=chip_break, feedRetract=versions.get_property(obj, versions.FEED_RETRACT, False)
                 )
             except ValueError as exc:  # FreeCAD leaves such a hole out too
                 Path.Log.info(exc)

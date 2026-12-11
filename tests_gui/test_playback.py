@@ -274,6 +274,9 @@ def step6():
     OPS.append(op)
     op.setExpression("SafeHeight", None)
     op.SafeHeight = -5.0
+    if op.StartDepth.Value > op.SafeHeight.Value:  # FreeCAD 26.3 refuses a start depth above the safe height
+        op.setExpression("StartDepth", None)
+        op.StartDepth = op.SafeHeight.Value
     doc().recompute()
     handlers().play()
     later(1500, step7)

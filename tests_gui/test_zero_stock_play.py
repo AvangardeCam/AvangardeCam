@@ -394,7 +394,7 @@ def step7():
     low, high = result.vertices.min(axis=0), result.vertices.max(axis=0)
     check(near(tuple(low) + tuple(high), (-21, -11, -12, 22.5, 14, 3), 0.3), "the stock left in the default zero point's coordinates: {} {}".format(low, high))
     check(verify.shown(doc()), "shown in 3D")
-    root = view().getSceneGraph()
+    root = scene().frame_parent(view())
     node = next(root.getChild(i) for i in range(root.getNumChildren()) if root.getChild(i).getName() == verify._NODE_NAME)
     first = node.getChild(0)
     check(first.getTypeId().getName().getString() == "Transform", "moved to where the active zero point has the part")
