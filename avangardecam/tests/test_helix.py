@@ -311,7 +311,9 @@ class TestHelixEngine(unittest.TestCase):
         self.assertAlmostEqual(op.SafeHeight.Value, 10.0, msg="from hole to hole")
         self.assertAlmostEqual(op.ClearanceHeight.Value, 20.0)
         self.assertAlmostEqual(op.StepDown.Value, 0.35, msg="the pitch: Ø4 x tan 5°")
-        self.assertEqual((op.StepOver, op.CutMode, op.StartSide), (50, "Climb", "Inside"))
+        self.assertEqual((op.StepOver, op.CutMode), (50, "Climb"))
+        if "StartSide" in op.PropertiesList:  # FreeCAD 1.1; 26.3 has none
+            self.assertEqual(op.StartSide, "Inside")
 
         blocks = self.blocks()
         self.assertIn("*- Helix Milling", blocks)

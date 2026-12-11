@@ -212,6 +212,8 @@ def extract_boundary(doc, models, obj, sub):
     place = zero_on_face(models, obj, sub)
     to_sketch = place.inverse().toMatrix()
     sketch = doc.addObject("Sketcher::SketchObject", "Sketch")
+    if hasattr(sketch, "MakeInternals"):  # FreeCAD 26.3: no faces inside its circles, they hide them from clicks
+        sketch.MakeInternals = False
     sketch.Placement = place
     sketch.Label = "Sketch {} {}".format(obj.Label, sub.split(".")[-1])
     for wire in face.Wires:

@@ -52,13 +52,17 @@ def start(job, ops):
     """Open the simulator window with the setup's stock, its models and
     the operations' paths; returns the simulator object."""
     import CAMSimulator
+    import FreeCADGui
     import Part
     import Path.Main.Gui.SimulatorGL as SimulatorGL
     from PathScripts import PathUtils
 
     profiles = SimulatorGL.CAMSimulation()  # only for its tool profiles
     simulator = CAMSimulator.PathSim()
-    simulator.ResetSimulation()
+    try:
+        simulator.ResetSimulation(FreeCADGui.getDocument(job.Document.Name))  # FreeCAD 26.3
+    except TypeError:
+        simulator.ResetSimulation()  # FreeCAD 1.1
     for op in ops:
         tc = op.ToolController
         profile = profiles.GetToolProfile(tc.Tool, _PROFILE_RESOLUTION_MM)
@@ -73,11 +77,16 @@ def start(job, ops):
     if models:
         simulator.SetBaseShape(Part.makeCompound(models), 1)
     window = simulator_window()
-    if window is not None:
+    if isinstance(window, QtGui.QWindow):  # FreeCAD 1.1: a window of its own
         window.setTitle(tr("Simulation - {}").format(job.Label))
         if not window.findChild(_WindowFilter):
             _WindowFilter(window)
         _place(window)
+    elif window is not None:  # FreeCAD 26.3: a tab of the main window, with its own buttons
+        window.setWindowTitle(tr("Simulation - {}").format(job.Label))
+        area = window.mdiArea()
+        if area is not None:
+            area.setActiveSubWindow(window)
     return simulator
 
 
@@ -206,11 +215,28 @@ def _place(window):
     window.setGeometry(main.x() + (main.width() - width) // 2, main.y() + (main.height() - height) // 2, width, height)
 
 
+def _is_simulator(title):
+    return title.endswith("CAM Simulator") or title.startswith(tr("Simulation - "))
+
+
 def simulator_window():
-    """FreeCAD's simulator window while it is open, else None."""
+    """FreeCAD's simulator while it is open, else None: on FreeCAD 1.1 its
+    own OpenGL window (QWindow), on 26.3 its tab in the main window
+    (QMdiSubWindow)."""
     for window in QtGui.QGuiApplication.topLevelWindows():
-        if window.isVisible() and window.surfaceType() == QtGui.QSurface.OpenGLSurface:
-            title = window.title()
-            if title.endswith("CAM Simulator") or title.startswith(tr("Simulation - ")):
-                return window
+        if window.isVisible() and window.surfaceType() == QtGui.QSurface.OpenGLSurface and _is_simulator(window.title()):
+            return window
+    import FreeCADGui
+    from PySide import QtWidgets
+
+    main = FreeCADGui.getMainWindow()
+    area = main.findChild(QtWidgets.QMdiArea) if main is not None else None
+    for sub in area.subWindowList() if area is not None else []:
+        if _is_simulator(sub.windowTitle()):
+            return sub
     return None
+
+
+def window_title(window):
+    """The title of what simulator_window() gave."""
+    return window.title() if isinstance(window, QtGui.QWindow) else window.windowTitle()

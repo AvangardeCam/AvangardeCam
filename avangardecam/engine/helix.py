@@ -24,6 +24,7 @@ import Path
 import Path.Op.Helix as PathHelix
 
 from avangardecam.engine import freecad_cam as cam
+from avangardecam.engine import freecad_versions as versions
 from avangardecam.engine import geometry
 from avangardecam.model import helix as model_helix
 from avangardecam.model import nc
@@ -270,9 +271,9 @@ def sync(job, op):
     if diameter:
         op.StepDown = cam._quantity(milling.pitch(diameter), "mm")
     op.StepOver = int(round(milling.step_over_percent))
-    op.StartRadius = cam._quantity(milling.predrilled_mm / 2.0, "mm")
-    op.OffsetExtra = cam._quantity(-milling.offset_xy_mm, "mm")  # FreeCAD stays this far inside the hole
-    op.StartSide = "Inside"
+    versions.set_property(op, "StartRadius", cam._quantity(milling.predrilled_mm / 2.0, "mm"))  # FreeCAD 1.1
+    versions.set_property(op, "OffsetExtra", cam._quantity(-milling.offset_xy_mm, "mm"))  # FreeCAD 1.1: this far inside the hole
+    versions.set_property(op, "StartSide", "Inside")  # FreeCAD 1.1
     op.CutMode = "Climb" if milling.compensation == nc.LEFT else "Conventional"
 
 

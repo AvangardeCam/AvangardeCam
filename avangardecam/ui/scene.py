@@ -165,7 +165,12 @@ def _close(a, b):
 
 
 def style_sketch(sketch):
-    """Green, thick lines (outside the sketch editor)."""
+    """Green, thick lines (outside the sketch editor). Without FreeCAD
+    26.3's faces inside closed lines (MakeInternals): a click on a circle
+    would pick the face in it rather than the circle."""
+    if "MakeInternals" in getattr(sketch, "PropertiesList", ()) and sketch.MakeInternals:
+        sketch.MakeInternals = False
+        sketch.recompute()
     vo = _view(sketch)
     if vo is None:
         return
@@ -358,6 +363,18 @@ def _views(doc):
     return gui_doc.mdiViewsOfType("Gui::View3DInventor") if gui_doc is not None else []
 
 
+def frame_parent(view):
+    """The node of view's scene whose children are drawn in the setup's
+    coordinates: the one holding EditingRoot (FreeCAD 1.1: the scene's
+    root; 26.3: the selection node under it, next to the lights' group)."""
+    root = view.getSceneGraph()
+    for node in [root] + [root.getChild(i) for i in range(root.getNumChildren())]:
+        count = node.getNumChildren() if hasattr(node, "getNumChildren") else 0
+        if any(node.getChild(i).getName() == _FRAME_BEFORE for i in range(count)):
+            return node
+    return root
+
+
 def _set_frame(doc, place):
     """Draw each 3D view of doc moved by place (None: as the document is).
     The zero point of the same setup moved: the camera moves with the
@@ -369,7 +386,7 @@ def _set_frame(doc, place):
     same_setup = job is not None and _framed.get(doc.Name) == job.Name
     _framed[doc.Name] = job.Name if job is not None else None
     for view in _views(doc):
-        root = view.getSceneGraph()
+        root = frame_parent(view)
         names = [root.getChild(i).getName() for i in range(root.getNumChildren())]
         node = root.getChild(names.index(_FRAME_NAME)) if _FRAME_NAME in names else None
         if place is None:

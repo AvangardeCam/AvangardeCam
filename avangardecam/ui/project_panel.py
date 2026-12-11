@@ -99,6 +99,9 @@ class _DocumentObserver:
     slotDeletedObject = _changed
     slotRelabelObject = _changed
     slotRecomputedDocument = _changed
+    # FreeCAD 26.3 leaves out the document's signal when a CAM operation
+    # recomputes itself during the recompute (CAM's Op Base.execute)
+    slotRecomputedObject = _changed
     slotUndoDocument = _changed
     slotRedoDocument = _changed
 

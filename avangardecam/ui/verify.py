@@ -119,7 +119,7 @@ def _node(result, place=None):
 def shown(doc):
     """Whether a 3D view of doc shows the stock left."""
     for view in _views(doc):
-        root = view.getSceneGraph()
+        root = scene.frame_parent(view)
         if any(root.getChild(i).getName() == _NODE_NAME for i in range(root.getNumChildren())):
             return True
     return False
@@ -127,7 +127,7 @@ def shown(doc):
 
 def _remove(doc):
     for view in _views(doc):
-        root = view.getSceneGraph()
+        root = scene.frame_parent(view)
         for i in reversed(range(root.getNumChildren())):
             if root.getChild(i).getName() == _NODE_NAME:
                 root.removeChild(i)
@@ -139,7 +139,7 @@ def show(job, result):
     _remove(doc)
     node = _node(result, op_zero.from_default_placement(job))
     for view in _views(doc):
-        root = view.getSceneGraph()
+        root = scene.frame_parent(view)
         names = [root.getChild(i).getName() for i in range(root.getNumChildren())]
         # before the setup's transform (ui.scene): the stock left is in the setup's coordinates
         for before in (scene._FRAME_NAME, scene._FRAME_BEFORE):

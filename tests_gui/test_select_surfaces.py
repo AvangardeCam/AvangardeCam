@@ -173,7 +173,8 @@ def step3():
         check(found is not None and found.isEnabled(), "with Select all surfaces")
         shown = [a for a in menu.actions() if a.isVisible()]
         texts = [a.text() for a in shown]
-        check(texts[:3] == ["Select all surfaces", "", "Link Actions"], "first: {}".format(texts[:3]))
+        # then FreeCAD's first item (26.3 with a face picked: its Appearance per Face)
+        check(texts[:2] == ["Select all surfaces", ""] and texts[2:3] in (["Link Actions"], ["Appearance per Face"]), "first: {}".format(texts[:3]))  # fmt: skip
         check(texts.count("Select all surfaces") == 1, "once")
         shot("01_menu")
         found.trigger()

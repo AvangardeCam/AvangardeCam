@@ -28,6 +28,7 @@ from typing import NamedTuple
 import FreeCAD
 
 from avangardecam.engine import ProjectError, geometry
+from avangardecam.engine import freecad_versions as versions
 from avangardecam.model import clearing as model_clearing
 from avangardecam.model import frame as model_frame
 from avangardecam.model import leads as model_leads
@@ -1326,8 +1327,8 @@ def _drilling_op(job, helper, count, label, drilling, tc, source, link, tip):
     op.Base = [(helper, tuple("Edge{}".format(i) for i in range(1, count + 1)))]
     op.ToolController = tc
     # depths and heights come from the holes' tops and the user's values
-    for name in ("StartDepth", "FinalDepth", "RetractHeight", "PeckDepth"):
-        op.setExpression(name, None)
+    for name in ("StartDepth", "FinalDepth", versions.RETRACT_HEIGHT, "PeckDepth"):
+        versions.clear_expression(op, name)
     op.ExtraOffset = "None"
     op.KeepToolDown = False  # G98: back up to the safe height between the holes
     _user_values(op, source, drilling, tip, link)
@@ -1507,9 +1508,9 @@ def _sync_drilling(job, op):
         bottom, pecks = top - 1.0, False
     op.StartDepth = _quantity(top, "mm")
     op.FinalDepth = _quantity(bottom, "mm")
-    op.RetractHeight = _quantity(top + drilling.clearance_mm, "mm")
+    versions.set_property(op, versions.RETRACT_HEIGHT, _quantity(top + drilling.clearance_mm, "mm"))
     op.PeckEnabled = pecks or drilling.chip_break_mm > 0.0
-    op.chipBreakEnabled = not pecks and drilling.chip_break_mm > 0.0
+    versions.set_property(op, versions.CHIP_BREAK, not pecks and drilling.chip_break_mm > 0.0)
     op.PeckDepth = _quantity(drilling.peck_mm if pecks else drilling.chip_break_mm or 1.0, "mm")
     op.DwellEnabled = not op.PeckEnabled and drilling.dwell_s > 0.0
     op.DwellTime = float(drilling.dwell_s or 1.0)
@@ -1979,12 +1980,12 @@ def _sync_adaptive(job, op):
     op.Side = "Inside"  # of the picked floors
     op.OperationType = "Clearing"
     op.ModelAwareExperiment = True
-    op.UseHelixArcs = True
+    versions.set_property(op, "UseHelixArcs", True)  # FreeCAD 1.1; 26.3 always arcs
     op.UseOutline = False
-    op.StepOver = int(round(adaptive.step_over_percent))
+    versions.set_property(op, versions.STEP_OVER, int(round(adaptive.step_over_percent)))
     op.StockToLeave = _quantity(adaptive.finish_xy_mm, "mm")
     op.ZStockToLeave = _quantity(adaptive.finish_z_mm, "mm")
-    op.HelixAngle = _quantity(adaptive.helix_angle_deg, "deg")
+    versions.set_property(op, versions.HELIX_ANGLE, _quantity(adaptive.helix_angle_deg, "deg"))
     op.LiftDistance = _quantity(adaptive.lift_mm, "mm")
     op.FinishingProfile = adaptive.finishing_pass
 
