@@ -56,6 +56,8 @@ _DEFLECTION_MM = 0.01
 
 # document name -> Job name of the setup the user works on (not saved)
 _active = {}
+# document name -> Job name of the setup the view's frame was last set for
+_framed = {}
 # document name -> name of the operation whose path is red (not saved)
 _highlighted = {}
 # document name -> names of the operations hidden in 3D (not saved)
@@ -374,10 +376,15 @@ def frame_parent(view):
 
 
 def _set_frame(doc, place):
-    """Draw each 3D view of doc moved by place (None: as the document is);
-    a view whose drawing turns is fitted again."""
+    """Draw each 3D view of doc moved by place (None: as the document is).
+    The zero point of the same setup moved: the camera moves with the
+    drawing, so the part stays where it was on the screen (the user keeps
+    their bearings); another setup, or the first frame: the view is fitted."""
     from pivy import coin
 
+    job = active_setup(doc) if place is not None else None
+    same_setup = job is not None and _framed.get(doc.Name) == job.Name
+    _framed[doc.Name] = job.Name if job is not None else None
     for view in _views(doc):
         root = frame_parent(view)
         names = [root.getChild(i).getName() for i in range(root.getNumChildren())]
@@ -386,6 +393,7 @@ def _set_frame(doc, place):
             if node is not None:
                 root.removeChild(node)
             continue
+        fresh = node is None
         if node is None:
             if _FRAME_BEFORE not in names:
                 continue
@@ -399,7 +407,22 @@ def _set_frame(doc, place):
             continue
         node.translation.setValue(place.Base.x, place.Base.y, place.Base.z)
         node.rotation.setValue(*place.Rotation.Q)
-        _fit(view)
+        if same_setup and not fresh:
+            _move_camera(view, place.multiply(old.inverse()))
+        else:
+            _fit(view)
+
+
+def _move_camera(view, move):
+    """Move the camera of view by move (a placement of the view's
+    coordinates): what it shows stays on the screen where it was."""
+    camera = view.getCameraNode()
+    if camera is None:
+        return
+    eye = move.multVec(FreeCAD.Vector(*camera.position.getValue()))
+    turn = move.Rotation.multiply(FreeCAD.Rotation(*camera.orientation.getValue().getValue()))
+    camera.position.setValue(eye.x, eye.y, eye.z)
+    camera.orientation.setValue(*turn.Q)
 
 
 def _fit(view, isometric=False):

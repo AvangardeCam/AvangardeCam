@@ -5,7 +5,8 @@
 # first (a corner), a round face is refused and the button keeps waiting. The
 # view shows where the zero point would be. OK moves the zero point in one
 # undo step, the stock and the view follow; a face selected before the click
-# on the ribbon is taken at once; Cancel and OK without a shift change nothing.
+# on the ribbon is taken at once; the part stays where it was on the screen
+# (the camera moves with the zero point, also on Undo); Cancel and OK without a shift change nothing.
 #
 # A block with a hole, made as a STEP by the test (AC_STEP not used).
 # Run like test_layout.py (see README.md).
@@ -181,6 +182,17 @@ def click_face(name):
     QtWidgets.QApplication.processEvents()
 
 
+def on_screen():
+    """Where the corners of the part are on the screen (pixels)."""
+    shape = cam().models(doc())[0].Shape
+    return [view().getPointOnScreen(scene().to_view(doc(), v.Point)) for v in shape.Vertexes]
+
+
+def same_on_screen(before, text):
+    worst = max(abs(a - c) + abs(b - d) for (a, b), (c, d) in zip(before, on_screen()))
+    check(worst <= 2, "{}: the part stays where it was on the screen (off by {} px)".format(text, worst))
+
+
 def undo_tip():
     return layout().ribbon.undo_button.tooltip()
 
@@ -264,6 +276,7 @@ def step6():
     check(not part("Wall").isChecked(), "Select wall released again")
     SEEN["stock"] = tuple(round(c, 6) for c in cam().stock_bounds(job()))
     shot("02_corner")
+    SEEN["screen"] = on_screen()
     window().accept()
     later(800, step7)
 
@@ -285,6 +298,7 @@ def step7():
     check(message == "Setup 1: zero point moved X+20 Y-10 Z-2", "the status bar says it: {}".format(message))
     origin = scene().to_view(doc(), FreeCAD.Vector(20, -10, 10))
     check(origin.Length < 1e-6, "the view follows: the zero point at its origin ({})".format(origin))
+    same_on_screen(SEEN["screen"], "the camera moves with the zero point")
     shot("03_moved")
     layout().ribbon.undo_button.click()
     later(800, step8)
@@ -294,6 +308,7 @@ def step7():
 def step8():
     check(zero() == (0.0, 0.0, 12.0), "Undo takes the move back in one step: {}".format(zero()))
     check(tuple(round(c, 6) for c in cam().stock_bounds(job())) == SEEN["stock"], "and the stock")
+    same_on_screen(SEEN["screen"], "after Undo")
     SEEN["undo"] = undo_tip()
     select(face((0, 0, -1)))
     button("cam_move_zero").click()
