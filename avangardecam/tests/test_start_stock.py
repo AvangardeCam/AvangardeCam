@@ -251,6 +251,29 @@ class TestNextSetupEngine(unittest.TestCase):
         self.assertEqual(getattr(job.Stock, self.next.ACCURACY_PROPERTY), 100)
         self.assertGreater(len(self.next.source(job).Mesh.Points), before)
 
+    def test_stale_after_the_setup_before_changed(self):
+        """A stock left by a setup knows when that setup has changed since
+        (user 2026-12-12: worked out again by itself, ui.next_setup), and
+        not before: an operation switched off, then worked out again."""
+        job = self.second()
+        self.next.set_stock_from_setup(job, self.first, self.next.left(self.next.prepare_left(self.first), 60), 60)
+        self.assertFalse(self.next.stale(job))
+        op = self.first.Operations.Group[0]
+        op.Active = False
+        self.doc.recompute()
+        self.assertTrue(self.next.stale(job))
+        op.Active = True
+        self.doc.recompute()
+        self.assertFalse(self.next.stale(job))  # as it was worked out
+        op.Active = False
+        self.doc.recompute()
+        self.next.update_from_setup(job, self.next.left(self.next.prepare_left(self.first), 60), 60)
+        self.assertFalse(self.next.stale(job))
+        # a stock of another kind, or from before the key was kept: never stale
+        setattr(job.Stock, self.next.KEY_PROPERTY, "")
+        self.assertFalse(self.next.stale(job))
+        self.assertFalse(self.next.stale(self.first))
+
     def test_custom_stock(self):
         import Part
 

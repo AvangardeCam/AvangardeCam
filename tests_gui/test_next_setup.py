@@ -6,7 +6,8 @@
 # again), Setup 1 active shows its own box; undo takes Setup 2 and the
 # stock left away in one step; Standard from the window: a box; Custom: a
 # casting from a STEP the test makes, its details; another setup from
-# Setup 1 with Adaptive in it, Simulate and Play on its stock.
+# Setup 1 with Adaptive in it, Simulate and Play on its stock; Setup 1
+# changed: that stock is worked out again by itself.
 #
 # Run like test_layout.py (see README.md).
 import os
@@ -341,18 +342,43 @@ def step10(job):
         playback.start(job)
     except Exception as exc:
         log("  Play:", exc)
-    later(3000, step11)
+    later(3000, safe(lambda: step11(job)))
 
 
-@safe
-def step11():
+def step11(job):
     from avangardecam.ui import playback
 
     play = next((w for w in QtWidgets.QApplication.topLevelWidgets() if w.isVisible() and w.windowTitle().startswith("Simulation - ")), None)
     check(play is not None, "Play opens on the stock left")
     shot("06_play_from_setup")
     playback.close()
-    later(500, finish)
+    later(500, safe(lambda: step12(job)))
+
+
+def step12(job):
+    # Setup 1 changes (its contour switched off): the stock left by it is
+    # worked out again by itself, after the recompute (user, 2026-12-12)
+    first, = [j for j in cam().setups(doc()) if j.Label == "Setup 1"]
+    check(not engine().stale(job), "the stock left matches Setup 1")
+    key = getattr(job.Stock, engine().KEY_PROPERTY, "")
+    op = first.Operations.Group[0]
+    op.Active = False
+    doc().recompute()
+    later(4000, safe(lambda: step13(job, op, key)))
+
+
+def step13(job, op, key):
+    log("  stock key before / after:", key[:8], getattr(job.Stock, engine().KEY_PROPERTY, "")[:8])
+    check(getattr(job.Stock, engine().KEY_PROPERTY, "") != key, "Setup 1 changed: its stock left worked out again by itself")
+    check(not engine().stale(job), "and up to date")
+    op.Active = True
+    doc().recompute()
+    later(4000, safe(lambda: step14(job, key)))
+
+
+def step14(job, key):
+    check(getattr(job.Stock, engine().KEY_PROPERTY, "") == key, "switched on again: as at first")
+    later(300, finish)
 
 
 def finish():

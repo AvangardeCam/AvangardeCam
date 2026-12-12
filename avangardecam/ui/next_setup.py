@@ -279,6 +279,77 @@ def work_out_again(job):
     return True
 
 
+# -- a stock left by a setup that changed: worked out again by itself (user 2026-12-12) --
+
+
+class _Refresher:
+    """After a recompute that changed an operation or the stock of a setup
+    another setup's stock is left by, that stock is worked out again
+    (work_out_again, its busy window), setup after setup, once FreeCAD is
+    done (not inside its recompute)."""
+
+    def __init__(self):
+        self.changed = {}  # document Name: Names of its setups changed since
+        self.busy = False
+        self.failed = {}  # (document, setup): the program key that could not be worked out
+
+    def slotRecomputedObject(self, obj):
+        if self.busy:
+            return
+        try:
+            job = cam.setup_of(obj)
+        except Exception:
+            return
+        if job is not None and obj is not job:
+            self.changed.setdefault(obj.Document.Name, set()).add(job.Name)
+
+    def slotRecomputedDocument(self, doc):
+        if self.busy or doc.Name not in self.changed:
+            return
+        changed = self.changed.pop(doc.Name)
+        QtCore.QTimer.singleShot(0, lambda name=doc.Name: self.refresh(name, changed))
+
+    def slotDeletedDocument(self, doc):
+        self.changed.pop(doc.Name, None)
+
+    def refresh(self, name, changed):
+        """Work out again the stocks left by the setups named in changed (and,
+        in turn, by the setups those stocks start)."""
+        import FreeCAD
+
+        doc = FreeCAD.listDocuments().get(name)
+        if doc is None or self.busy:
+            return
+        self.busy = True
+        try:
+            for job in cam.setups(doc):  # in order: setup 3 after the setup 2 it starts from
+                previous = engine.from_setup(job) if engine.kind(job) == engine.FROM_SETUP else None
+                if previous is None or previous.Name not in changed or not engine.stale(job):
+                    continue
+                key = engine.program_key(previous)
+                if self.failed.get((name, job.Name)) == key:
+                    continue  # failed for this program already: not again at each recompute
+                if work_out_again(job):
+                    changed = set(changed) | {job.Name}  # the setup starting from it changes too
+                else:
+                    self.failed[(name, job.Name)] = key
+        finally:
+            self.busy = False
+
+
+_refresher = None
+
+
+def watch():
+    """Work out a stock left by a setup again when that setup changes (once)."""
+    global _refresher
+    if _refresher is None:
+        import FreeCAD
+
+        _refresher = _Refresher()
+        FreeCAD.addDocumentObserver(_refresher)
+
+
 def kind_text(job):
     """How the project list names a setup's stock: Box, From Setup 1, Blank."""
     kind = engine.kind(job)

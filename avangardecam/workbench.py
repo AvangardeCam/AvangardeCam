@@ -50,10 +50,12 @@ class AvangardeCamWorkbench(FreeCADGui.Workbench):
 
     def Activated(self):
         from avangardecam import profile
+        from avangardecam.ui import next_setup
         from avangardecam.ui.layout import LAYOUT
 
         profile.apply_colors()
         LAYOUT.activate()
+        next_setup.watch()  # a stock left by a setup worked out again when it changes
         FreeCAD.Console.PrintLog("AvangardeCam workbench activated.\n")
 
     def Deactivated(self):

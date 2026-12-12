@@ -45,6 +45,7 @@ SOURCE_PROPERTY = "AvangardeStockSource"
 FROM_PROPERTY = "AvangardeStockFrom"  # the Name of the setup it was worked out from
 ACCURACY_PROPERTY = "AvangardeStockAccuracy"  # cells on the longest edge it was cut with
 MADE_PROPERTY = "AvangardeStockMade"  # when it was worked out
+KEY_PROPERTY = "AvangardeStockKey"  # program_key of the setup it was worked out from, then
 FILE_PROPERTY = "AvangardeStockFile"
 
 MESH_FILES = (".stl", ".obj", ".ply", ".off", ".ast", ".bms")
@@ -233,6 +234,7 @@ def set_stock_from_setup(job, previous, mesh, resolution):
         raise ProjectError("A setup cannot start from its own stock.")
     src = _mesh_object(job.Document, mesh, "Stock left by {}".format(previous.Label))
     _replace(job, src, FROM_SETUP, previous=previous, accuracy=resolution)
+    _keyed(job, previous)
 
 
 def update_from_setup(job, mesh, resolution):
@@ -243,7 +245,57 @@ def update_from_setup(job, mesh, resolution):
     src.Mesh = Mesh.Mesh(np.asarray(mesh.vertices, float)[np.asarray(mesh.triangles)].tolist())
     setattr(job.Stock, ACCURACY_PROPERTY, int(resolution))
     setattr(job.Stock, MADE_PROPERTY, _now())
+    previous = from_setup(job)
+    if previous is not None:
+        _keyed(job, previous)
     _placed(job)
+
+
+# -- a stock left by a setup that has changed since (user 2026-12-12: worked out
+# again by itself) ------------------------------------------------------------------
+
+
+def program_key(job):
+    """What a setup's program leaves depends on: its stock, the material it
+    starts from and its switched on operations (their tools and moves)."""
+    import hashlib
+
+    from avangardecam.engine import op_zero
+
+    stock, ops = op_zero.setup_program(job)
+    h = hashlib.sha1(repr(stock).encode())
+    start = start_mesh(job)
+    if start is not None:
+        h.update(np.ascontiguousarray(start.vertices).tobytes())
+        h.update(np.ascontiguousarray(start.triangles).tobytes())
+    for o in ops:
+        h.update(repr((o.kind, o.tool, o.moves, o.cycle, o.zero)).encode())
+    return h.hexdigest()
+
+
+def _keyed(job, previous):
+    cam._add_property(job.Stock, "App::PropertyString", KEY_PROPERTY, "What the setup it came from was when it was worked out")  # fmt: skip
+    job.Stock.setEditorMode(KEY_PROPERTY, 2)
+    try:
+        setattr(job.Stock, KEY_PROPERTY, program_key(previous))
+    except Exception:  # the program cannot be read: never taken for changed
+        setattr(job.Stock, KEY_PROPERTY, "")
+
+
+def stale(job):
+    """Whether job's stock is left by a setup that has changed since it was
+    worked out (False for a stock of another kind, the setup gone, a stock
+    from before the key was kept, a program that cannot be read)."""
+    if kind(job) != FROM_SETUP:
+        return False
+    previous = from_setup(job)
+    known = getattr(job.Stock, KEY_PROPERTY, "")
+    if previous is None or not known:
+        return False
+    try:
+        return program_key(previous) != known
+    except Exception:
+        return False
 
 
 def read_model(path):

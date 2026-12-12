@@ -282,7 +282,8 @@ cat /tmp/ac.txt
   "Next setup" takes Setup 2 and the stock left away; Standard from the window: a box; Custom: a casting
   from a STEP the test makes, its size and file in the details; another setup from Setup 1 with Adaptive
   down to Z-4 in it (no cuts at Z-1 and Z-2, where the contour took the material), Simulate and Play
-  open on the stock left.
+  open on the stock left; Setup 1's contour switched off: the stock left by it is worked out again by
+  itself after the recompute, switched on again: as at first.
 
 - `test_selection_kept.py`: a sketch from a saved file, two circles clicked and drilled with T40 new
   from the library, then two lines contoured with T21 new from the library: after OK the clicked
