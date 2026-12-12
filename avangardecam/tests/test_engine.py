@@ -1869,6 +1869,23 @@ class TestEngine(unittest.TestCase):
         self.assertAlmostEqual(sum(f.Area for f in faces), 400 - 16 + 120, places=3)
         self.assertLess(sum(f.common(models).Area for f in faces), 1e-6, "the model above stays out")
 
+    def test_adaptive_region_shrunk_to_nothing_on_a_stock_left(self):
+        """A user's plate, its second setup on the stock the first left (2026-12-12):
+        a region to clear smaller than the band _nothing_left shrinks it by
+        has no material worth a pass. FreeCAD 26.3's makeOffset2D says so
+        with a CADKernelError (no OCCError, as before): Adaptive fell over
+        and setup 2's Adaptive cut nothing at all."""
+        import types
+
+        import Part
+
+        from avangardecam.engine import adaptive
+
+        material = types.SimpleNamespace(spacing=(1.0, 1.0, 1.0))
+        region = Part.makePlane(2, 2, FreeCAD.Vector(0, 0, 0))
+        stock = Part.makePlane(20, 20, FreeCAD.Vector(-10, -10, 0))
+        self.assertTrue(adaptive._nothing_left(material, region, True, stock, 0.0))
+
     def test_adaptive_floor_level_arcs_meeting_in_the_stock(self):
         """A demo plate: two pockets 3.5 deep
         open to the end of the plate, their floors' corners there 15.5

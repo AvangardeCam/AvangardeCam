@@ -31,6 +31,7 @@ import math
 from typing import NamedTuple
 
 import DraftGeomUtils
+import FreeCAD
 import Part
 import Path
 import Path.Op.Adaptive as PathAdaptive
@@ -436,7 +437,7 @@ def _out_of_stock(region, stock, models, reach_mm):
         faces = _joining(region, more, models)
         if faces is None:
             return region  # not one face where they touch: as it is
-    except Part.OCCError:
+    except (Part.OCCError, FreeCAD.Base.FreeCADError):  # 26.3: CADKernelError, no OCCError
         return region  # as it is
     return faces[0] if len(faces) == 1 else Part.makeCompound(faces)
 
@@ -535,7 +536,7 @@ def _nothing_left(material, region, inside, stock, finish_xy_mm):
     for face in region.Faces:
         try:
             pieces += _offset(face, -band if inside else band).Faces
-        except Part.OCCError:
+        except (Part.OCCError, FreeCAD.Base.FreeCADError):  # 26.3: "offset result has no wires" is a CADKernelError
             if not inside:
                 return False  # cannot tell: cleared as it is
             # shrunk to nothing: no material beyond the band
