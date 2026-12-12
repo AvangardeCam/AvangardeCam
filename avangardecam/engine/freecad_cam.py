@@ -1949,6 +1949,9 @@ def add_adaptive(job, adaptive, tc, model=None, faces=()):
     source = model if model is not None else _original(job.Model.Group[0])
     _user_values(op, source, adaptive, "Model the tool clears around", _MODEL_PROPERTY)
     _sync_adaptive(job, op)
+    from avangardecam.engine import op_stock
+
+    op_stock.relink(job)  # computed again after the operations before it
     doc.recompute()
     return op
 

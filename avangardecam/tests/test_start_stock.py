@@ -408,5 +408,36 @@ class TestAdaptiveFromSetup(unittest.TestCase):
         # the first one is first: the box stock, as before
         self.assertIsNone(op_stock.before(first_op))
 
+    def test_adaptive_computed_again_after_the_operations_before(self):
+        """An Adaptive follows the operations before it (user: computed
+        again by itself): a change of one before it, a new one put before
+        it, one before it switched off."""
+        from avangardecam.engine import op_stock, operation_order
+
+        first_op = self.first.Operations.Group[0]
+        tc = first_op.ToolController
+        later = self.cam.add_adaptive(self.first, operations.Adaptive(-8.0, z_step_mm=2.0), tc)
+        self.doc.recompute()
+        self.assertEqual(list(getattr(later, op_stock.LINK_PROPERTY)), [first_op])
+        self.assertEqual(list(getattr(first_op, op_stock.LINK_PROPERTY)), [])
+        little = len(self.cuts(later))
+        # the first one switched off: the later one clears it all
+        first_op.Active = False
+        self.assertEqual(list(getattr(later, op_stock.LINK_PROPERTY)), [])
+        self.doc.recompute()
+        self.assertGreater(len(self.cuts(later)), 2 * little)
+        first_op.Active = True
+        self.doc.recompute()
+        self.assertEqual(len(self.cuts(later)), little)
+        # a change of the first one: the later one is computed in the same recompute
+        self.cam.set_adaptive(first_op, operations.Adaptive(-4.0, z_step_mm=2.0))
+        self.doc.recompute()
+        self.assertGreater(len(self.cuts(later)), little)
+        self.assertFalse({"Touched", "Invalid"} & set(later.State))
+        # moved before the first one: the links follow
+        operation_order.move(self.first, later, 0)
+        self.assertEqual(list(getattr(first_op, op_stock.LINK_PROPERTY)), [later])
+        self.assertEqual(list(getattr(later, op_stock.LINK_PROPERTY)), [])
+
 if __name__ == "__main__":
     unittest.main()

@@ -19,6 +19,13 @@ it changed (a change of operation 5 keeps the states before 1 to 5) and
 worked out again once something did. They are kept for the session
 (_KEPT); in the project file they are a later step.
 
+An Adaptive links the operations before it (LINK_PROPERTY, a property
+hidden in the editor; a hidden link would not count in FreeCAD 26.3's
+recompute), so FreeCAD computes it again after any of them changed, in
+one recompute and in their order (user: computed again by itself).
+The links follow the setup's operations: added, removed, moved, switched
+on or off (relink, from a document observer: install).
+
 Only for a setup with one zero point (engine.op_zero.one_zero): with
 operations counting from other zero points, the stock before is the
 setup's start as before (next_setup.material).
@@ -29,6 +36,8 @@ import hashlib
 
 from avangardecam.engine import ProjectError
 from avangardecam.engine import freecad_cam as cam
+
+LINK_PROPERTY = "AvangardeStockBefore"
 
 # cells on the longest edge of a box stock's model (as Verify's Medium)
 RESOLUTION = 250
@@ -137,3 +146,66 @@ def forget(doc=None):
 def _uid(doc):
     """A document's own id (its Name comes again in a new document)."""
     return str(getattr(doc, "Uid", "") or doc.Name)
+
+
+# -- the links that compute an Adaptive again after the operations before it ------------
+
+
+def uses_stock(op):
+    """Whether an operation is made from the stock before it (an Adaptive)."""
+    return cam.adaptive_of(op) is not None
+
+
+def relink(job):
+    """Link each Adaptive of job to the switched on operations before it."""
+    for op in list(job.Operations.Group):
+        if not uses_stock(op):
+            continue
+        want = _earlier(job, op)
+        if not hasattr(op, LINK_PROPERTY):
+            op.addProperty("App::PropertyLinkList", LINK_PROPERTY, "AvangardeCam", "Operations before it: computed again after them")
+            op.setEditorMode(LINK_PROPERTY, 2)
+        if list(getattr(op, LINK_PROPERTY)) != want:
+            setattr(op, LINK_PROPERTY, want)
+
+
+class _Observer:
+    """Links again when a setup's operations change (relink)."""
+
+    busy = False
+
+    def slotChangedObject(self, obj, prop):
+        if _Observer.busy or prop not in ("Group", "Active"):
+            return
+        try:
+            doc = obj.Document
+            if getattr(doc, "Restoring", False):  # a file being read: its links are there
+                return
+            if prop == "Group":
+                job = next((j for j in cam.setups(doc) if getattr(j, "Operations", None) is obj), None)
+            else:
+                job = cam.setup_of(obj)
+                if job is not None and obj not in job.Operations.Group:
+                    return
+            if job is None:
+                return
+            _Observer.busy = True
+            try:
+                relink(job)
+            finally:
+                _Observer.busy = False
+        except Exception:  # never in the way of FreeCAD's own change
+            _Observer.busy = False
+
+
+_observer = None
+
+
+def install():
+    """Watch the documents' operations (once)."""
+    global _observer
+    if _observer is None:
+        import FreeCAD
+
+        _observer = _Observer()
+        FreeCAD.addDocumentObserver(_observer)

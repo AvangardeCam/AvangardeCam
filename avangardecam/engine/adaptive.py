@@ -41,6 +41,10 @@ from avangardecam.model import clearing
 from avangardecam.model import nc
 from avangardecam.model import start_stock
 
+from avangardecam.engine import op_stock  # noqa: E402
+
+op_stock.install()  # an Adaptive computed again after the operations before it
+
 EPSILON_MM = 1e-3  # the model is sliced this much above a level
 FLOOR_REACH = 1.5  # tool diameters (and Finish XY) around a floor cleared on its own level
 OUTSIDE_GAP_MM = 1.0  # the tool going down beside the stock keeps this off it (_in_from_outside)
