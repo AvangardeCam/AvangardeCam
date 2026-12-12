@@ -383,5 +383,30 @@ class TestAdaptiveFromSetup(unittest.TestCase):
         self.assertAlmostEqual(min(z for _x, _y, z in self.cuts(op)), -10.0, places=6)
 
 
+    def test_adaptive_clears_what_the_operations_before_left(self):
+        """The stock before an operation (engine.op_stock, user 2026-12-12):
+        Adaptive starts from what the operations before it in the setup
+        left, on a box stock too; the same Adaptive again right after the
+        first finds next to nothing to clear (a hole the setup before
+        cleared through was cleared again in the air: 614 mm of feed in a
+        Ø28 on the user's plate). The state before it is kept: worked out
+        again only when an operation before it changes."""
+        from avangardecam.engine import op_stock
+
+        first_op = self.first.Operations.Group[0]
+        tc = first_op.ToolController
+        again = self.cam.add_adaptive(self.first, operations.Adaptive(-8.0, z_step_mm=2.0), tc)
+        self.doc.recompute()
+        once, twice = self.cuts(first_op), self.cuts(again)
+        self.assertTrue(once)
+        self.assertLess(len(twice), len(once) / 4)
+        kept = op_stock._KEPT[(op_stock._uid(self.doc), self.first.Name)]
+        self.assertEqual(len(kept), 2)  # the box, after the first Adaptive
+        before = op_stock.before(again)
+        self.assertEqual(len(kept), 2)  # used again
+        self.assertLess(before.volume(), 40 * 20 * 12)
+        # the first one is first: the box stock, as before
+        self.assertIsNone(op_stock.before(first_op))
+
 if __name__ == "__main__":
     unittest.main()

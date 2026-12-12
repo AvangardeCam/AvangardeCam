@@ -347,17 +347,18 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
     it (or the top of the stock): the levels between cleared only around
     their floors.
 
-    In a setup starting from a mesh (engine.next_setup.material) the stock
-    of each level is what there is of the mesh from the level up to where
-    the region's material starts (_stocks); a level with nothing worth a
-    pass in a region is left out."""
+    Where the operations before it in the setup cut, or the setup starts
+    from a mesh (engine.op_stock.before), the stock of each level is what
+    there is of that material from the level up to where the region's
+    material starts (_stocks); a level with nothing worth a pass in a
+    region is left out, and so are the stock's holes (_without_empty)."""
     import area
 
     if not levels:
         return []
-    from avangardecam.engine import next_setup
+    from avangardecam.engine import op_stock
 
-    material = next_setup.material(proxy.job)
+    material = op_stock.before(obj)  # what the operations before it left (user, 2026-12-12)
     full = [z for z in levels if z in adaptive.full_levels(top)]
     shifted = [z + EPSILON_MM for z in full]
     if obj.Base:
@@ -391,6 +392,10 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
             shape = region["region"]
             if "models" in region:  # a floor's (_floor_regions)
                 shape = _out_of_stock(shape, stock.face, region["models"], out)
+            if material is not None:
+                shape = _without_empty(shape, stock.face, is_inside)
+                if shape is None:
+                    continue  # all of it emptied by the setup before
             path2d = PathAdaptive.convertTo2d(_discretized(shape))
             cleared = _clear_area(obj, adaptive, tool_diameter_mm, kind, stock.paths, path2d)
             for helix, start, paths in cleared:
@@ -398,6 +403,31 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
                     start, paths = _in_from_outside(stock.face, start, paths, tool_diameter_mm / 2.0)
                 result.append(clearing.Piece(own, above, helix, start, paths))
     return result
+
+
+def _without_empty(region, stock, inside):
+    """An area to clear (region, flat on Z0) on a stock left by the setup
+    before (stock: _stocks', flat on Z0) without the stock's holes: where
+    that setup took all the material from the level up (a hole it cleared
+    through), there is nothing to clear. libarea only reads the stock's
+    outline and cleared those holes in the air (the user's plate,
+    2026-12-12: 614 mm of feed in a Ø28 hole the first setup had cleared).
+    inside: region is the area to clear, the holes are taken out of it;
+    else it is the area kept out (the models), the holes are added to it.
+    None when nothing of an area to clear is left; as it was when FreeCAD
+    cannot join them. The holes are never larger than where the material
+    is gone (start_stock.area takes more material, never less)."""
+    holes = [Part.Face(w) for f in stock.Faces for w in f.Wires if not w.isSame(f.OuterWire)]
+    if not holes:
+        return region
+    try:
+        empty = holes[0].fuse(holes[1:]) if len(holes) > 1 else holes[0]
+        if inside:
+            left = region.cut(empty)
+            return left.removeSplitter() if left.Faces else None
+        return region.fuse(empty).removeSplitter()
+    except (Part.OCCError, FreeCAD.Base.FreeCADError):
+        return region
 
 
 def _out_of_stock(region, stock, models, reach_mm):
