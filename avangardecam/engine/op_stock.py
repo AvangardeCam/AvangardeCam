@@ -16,8 +16,12 @@ setup leaves cut it). Each has a key: the start (the stock's bounds, the
 material it starts from, the accuracy) and the moves and tools of the
 operations before it, so a state is used again as long as nothing before
 it changed (a change of operation 5 keeps the states before 1 to 5) and
-worked out again once something did. They are kept for the session
-(_KEPT); in the project file they are a later step.
+worked out again once something did. They are kept in memory only
+(user, 2026-12-12: nothing written to disk at each change; the project
+file stays small): at most MEMORY_MB of them for all open documents, the
+ones used longest ago dropped first, all of a document when it closes.
+After the file is opened again they are worked out at first need
+(seconds: 1.8 s for a 303 x 96 x 20 plate's setup at 250 cells).
 
 An Adaptive links the operations before it (LINK_PROPERTY, a property
 hidden in the editor; a hidden link would not count in FreeCAD 26.3's
@@ -31,6 +35,7 @@ operations counting from other zero points, the stock before is the
 setup's start as before (next_setup.material).
 """
 
+import collections
 import datetime
 import hashlib
 
@@ -41,9 +46,11 @@ LINK_PROPERTY = "AvangardeStockBefore"
 
 # cells on the longest edge of a box stock's model (as Verify's Medium)
 RESOLUTION = 250
-# states kept per setup for the session: {(document Uid, setup Name): {key: Stock}}
-_KEPT = {}
-_KEEP = 64  # the most states kept per setup
+# the most memory the states kept take, for all documents (a state of the
+# user's 303 x 96 x 20 plate at 250 cells: 0.4 to 0.7 MB)
+MEMORY_MB = 256
+# states kept: {(document Uid, setup Name, key): Stock}, the last used last
+_KEPT = collections.OrderedDict()
 
 
 def before(op):
@@ -103,24 +110,42 @@ def _worked_out(job, stock, start, resolution, nc_ops):
     except ValueError as e:
         raise ProjectError(str(e))
     keys = _keys(stock, start, resolution, nc_ops)
-    kept = _KEPT.setdefault((_uid(job.Document), job.Name), {})
+    setup = (_uid(job.Document), job.Name)
     # the latest state already worked out (keys[0]: the start)
-    done = max((i for i, k in enumerate(keys) if k in kept), default=None)
+    done = max((i for i, k in enumerate(keys) if setup + (k,) in _KEPT), default=None)
     if done is None:
         if start is not None:
             material = start_stock.block(start_stock.bounds(start), start, resolution)
         else:
             material = start_stock.block(stock, None, resolution)
-        kept[keys[0]] = material.copy()
+        _keep(setup + (keys[0],), material)
         done = 0
     else:
-        material = kept[keys[done]].copy()
+        _KEPT.move_to_end(setup + (keys[done],))
+        material = _KEPT[setup + (keys[done],)].copy()
     for i in range(done, len(planned)):
         crashes.simulate(material, [planned[i].operation], [planned[i].shank])
-        kept[keys[i + 1]] = material.copy()
-    while len(kept) > _KEEP:
-        kept.pop(next(iter(kept)))
+        _keep(setup + (keys[i + 1],), material)
     return material
+
+
+def _keep(key, material):
+    """Keep a copy of a state, dropping the ones used longest ago past
+    MEMORY_MB."""
+    _KEPT[key] = material.copy()
+    _KEPT.move_to_end(key)
+    while len(_KEPT) > 1 and _megabytes() > MEMORY_MB:
+        _KEPT.popitem(last=False)
+
+
+def _megabytes():
+    return sum(r.lo.nbytes + r.hi.nbytes for s in _KEPT.values() for r in s.rays) / 1e6
+
+
+def kept(job):
+    """How many states of a setup are kept."""
+    setup = (_uid(job.Document), job.Name)
+    return sum(1 for k in _KEPT if k[:2] == setup)
 
 
 def _keys(stock, start, resolution, nc_ops):
@@ -139,7 +164,8 @@ def _keys(stock, start, resolution, nc_ops):
 
 def forget(doc=None):
     """Drop the states kept (of a document, None: all)."""
-    for key in [k for k in _KEPT if doc is None or k[0] == _uid(doc)]:
+    uid = None if doc is None else _uid(doc)
+    for key in [k for k in _KEPT if uid is None or k[0] == uid]:
         del _KEPT[key]
 
 
@@ -170,9 +196,13 @@ def relink(job):
 
 
 class _Observer:
-    """Links again when a setup's operations change (relink)."""
+    """Links again when a setup's operations change (relink); drops the
+    states of a document that closes."""
 
     busy = False
+
+    def slotDeletedDocument(self, doc):
+        forget(doc)
 
     def slotChangedObject(self, obj, prop):
         if _Observer.busy or prop not in ("Group", "Active"):

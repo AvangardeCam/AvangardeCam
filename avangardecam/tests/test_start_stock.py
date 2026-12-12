@@ -400,13 +400,24 @@ class TestAdaptiveFromSetup(unittest.TestCase):
         once, twice = self.cuts(first_op), self.cuts(again)
         self.assertTrue(once)
         self.assertLess(len(twice), len(once) / 4)
-        kept = op_stock._KEPT[(op_stock._uid(self.doc), self.first.Name)]
-        self.assertEqual(len(kept), 2)  # the box, after the first Adaptive
+        self.assertEqual(op_stock.kept(self.first), 2)  # the box, after the first Adaptive
         before = op_stock.before(again)
-        self.assertEqual(len(kept), 2)  # used again
+        self.assertEqual(op_stock.kept(self.first), 2)  # used again
         self.assertLess(before.volume(), 40 * 20 * 12)
         # the first one is first: the box stock, as before
         self.assertIsNone(op_stock.before(first_op))
+        # memory: the ones used longest ago go first; all of a closed document
+        limit = op_stock.MEMORY_MB
+        try:
+            op_stock.MEMORY_MB = 0.0
+            op_stock.forget(self.doc)
+            op_stock.before(again)  # worked out again: the start, after the first
+            self.assertEqual(op_stock.kept(self.first), 1)
+        finally:
+            op_stock.MEMORY_MB = limit
+        op_stock.before(again)
+        op_stock._observer.slotDeletedDocument(self.doc)
+        self.assertEqual(op_stock.kept(self.first), 0)
 
     def test_adaptive_computed_again_after_the_operations_before(self):
         """An Adaptive follows the operations before it (user: computed
