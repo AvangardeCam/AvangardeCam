@@ -35,6 +35,7 @@ import Part
 import Path
 import Path.Op.Adaptive as PathAdaptive
 
+from avangardecam.engine import adaptive_regions
 from avangardecam.engine import freecad_versions as versions
 from avangardecam.model import clearing
 from avangardecam.model import nc
@@ -229,11 +230,7 @@ def _add_region(regions, region, depth, area):
 
 
 def _outline(faces, reach_mm):
-    """The outlines of level faces (at any height) seen from the tool, flat
-    on Z0, holes in them left out (they go down), grown by reach_mm."""
-    seen = PathAdaptive.projectFacesToXY(faces)
-    outlines = [Part.Face(face.OuterWire).makeOffset2D(reach_mm) for face in seen.Faces]
-    return outlines[0].fuse(outlines[1:]).removeSplitter() if len(outlines) > 1 else outlines[0]
+    return adaptive_regions.outline(PathAdaptive.projectFacesToXY(faces), reach_mm)
 
 
 def _picked_regions(proxy, obj, depths, reach_mm, material=None):
@@ -316,13 +313,11 @@ def _floor_regions(proxy, obj, level, floors, reach_mm, within=None):
     the level of its steps)."""
     if not floors:
         return []
-    outline = _outline(floors, reach_mm)
-    if within is not None:
-        outline = outline.common(within)
     depth = level + EPSILON_MM
     above = solid_projection(_models(proxy), depth - obj.ZStockToLeave.Value)
-    left = outline.cut(above) if above.Wires else outline
-    return [{"region": face, "area": face, "depths": [depth], "models": above} for face in left.Faces]
+    flat = PathAdaptive.projectFacesToXY(floors)
+    areas = adaptive_regions.floor_areas(flat, reach_mm, above, within)
+    return [{"region": face, "area": face, "depths": [depth], "models": above} for face in areas]
 
 
 def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):

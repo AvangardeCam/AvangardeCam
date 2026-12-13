@@ -1761,6 +1761,31 @@ class TestEngine(unittest.TestCase):
         self.assertAlmostEqual(op.SafeHeight.Value, 3.0)
         self.assertAlmostEqual(op.ClearanceHeight.Value, 20.0)
 
+    def test_adaptive_counterbores_near_two_walls(self):
+        """A floor offset reaches past two walls. Only the two bores belong
+        to this level, even when their expanded outlines overlap."""
+        import Part
+
+        centres = [(-23.0, y) for y in (-9.5, 9.5)]
+        shape = Part.makeBox(70, 40, 10, FreeCAD.Vector(-35, -20, -10))
+        for x, y in centres:
+            shape = shape.cut(Part.makeCylinder(5.5, 6.8, FreeCAD.Vector(x, y, -6.8)))
+            shape = shape.cut(Part.makeCylinder(3.3, 10, FreeCAD.Vector(x, y, -10)))
+        plate = self.doc.addObject("Part::Feature", "Plate")
+        plate.Shape = shape
+        self.doc.recompute()
+        job = cam.ensure_job(self.doc, [plate])
+        cam.set_stock(job, stock.BoxStock(1, 1, 1, 1, 0, 0))
+        tc = cam.add_tool(job, self.variant(5, "Aluminium"))
+        cuts = self.cuts(cam.add_adaptive(job, operations.Adaptive(-11.0), tc))
+        self.assertEqual(set(cuts), {-6.8, -11.0})
+        for a, b in cuts[-6.8]:
+            self.assertTrue(any(max(math.dist(a, c), math.dist(b, c)) <= 2.52 for c in centres),
+                            "cut outside a counterbore: {} to {}".format(a, b))
+        for x, y in centres:
+            self.assertCleared(cuts[-6.8], [(x - 5, y), (x + 5, y)], 3.1, "both counterbores")
+        self.assertCleared(cuts[-11.0], [(-35.5, 9.5), (-23, 20.5), (-23, -20.5)], 3.1, "outside on the full level")
+
     def test_adaptive_floor_between_steps(self):
         """The user's plate: on a level only a floor has (a counterbore 6
         deep between the Z steps of 8) the tool cleared all round the part;
