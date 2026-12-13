@@ -46,3 +46,29 @@ def floor_areas(floors, reach_mm, above, within=None):
         boundary = boundary.common(within)
     left = boundary.cut(above) if above.Wires else boundary
     return [face for face in left.Faces if face.common(floors).Area > 1e-6]
+
+
+def full_areas(above):
+    """Fill all outer loops for the external pass. Subtract the actual
+    projected solid to get pockets and through holes, preserving islands."""
+    if not above.Faces:
+        return Part.Shape(), []
+    keep = _union([Part.Face(face.OuterWire) for face in above.Faces])
+    if not keep.Faces or not keep.isValid() or above.cut(keep).Area > 1e-6:
+        from avangardecam.engine import freecad_cam
+
+        raise freecad_cam.ProjectError("Cannot determine the outer Adaptive boundary.")
+    return keep, keep.cut(above).Faces
+
+
+def circle(shape):
+    """A complete analytic disk, possibly split into several circular edges."""
+    if len(shape.Faces) != 1 or len(shape.Wires) != 1 or not shape.isValid():
+        return None
+    edges = shape.Edges
+    if not edges or not all(isinstance(edge.Curve, Part.Circle) for edge in edges):
+        return None
+    centre, radius = edges[0].Curve.Center, edges[0].Curve.Radius
+    if any((e.Curve.Center - centre).Length > 1e-7 or abs(e.Curve.Radius - radius) > 1e-7 for e in edges):
+        return None
+    return (centre.x, centre.y), radius

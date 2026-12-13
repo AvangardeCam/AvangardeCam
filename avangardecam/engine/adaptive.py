@@ -11,12 +11,11 @@ lying on a step counts as material above the tool and is not cut at all
 puts a level on every floor (model.operations.Adaptive.levels) and slices
 the model EPSILON_MM above each level.
 
-The areas of each level come from FreeCAD's own helpers (the stock's
-outline less the model's above the level), or for picked floors their
-outline grown by the tool's radius less the model above (_picked_regions), and
-FreeCAD's Adaptive2d (libarea) clears each one; an area the same on
-several levels is worked out once. The moves between
-are model.clearing's. This proxy is FreeCAD's own Adaptive (properties,
+On intermediate levels adaptive_regions keeps only areas containing a
+floor. For full levels the experimental option uses projected outer loops
+and pockets (_full_regions) in place of FreeCAD's roughing helper.
+adaptive_round generates the spiral for supported disks in this mode.
+All other XY paths come from libarea. This proxy is FreeCAD's own Adaptive (properties,
 task panel in expert mode); its path is where the tool centre goes, and
 the NC program reads it (freecad_cam.nc_moves).
 
@@ -38,7 +37,7 @@ import Path.Op.Adaptive as PathAdaptive
 
 from avangardecam.engine import adaptive_regions
 from avangardecam.engine import freecad_versions as versions
-from avangardecam.model import clearing
+from avangardecam.model import adaptive_round, clearing
 from avangardecam.model import nc
 from avangardecam.model import start_stock
 
@@ -228,7 +227,7 @@ def _add_region(regions, region, depth, area):
     """FreeCAD's region list: the depth goes to the region clearing the same
     area, else a new region."""
     for r in regions:
-        if not r["area"].cut(area).Wires and not area.cut(r["area"]).Wires:
+        if r["area"].Wires and not r["area"].cut(area).Wires and not area.cut(r["area"]).Wires:
             r["depths"].append(depth)
             return
     regions.append({"region": region, "area": area, "depths": [depth]})
@@ -236,6 +235,24 @@ def _add_region(regions, region, depth, area):
 
 def _outline(faces, reach_mm):
     return adaptive_regions.outline(PathAdaptive.projectFacesToXY(faces), reach_mm)
+
+
+def _full_regions(proxy, obj, depths):
+    """Group levels only when the projected geometry agrees in both directions."""
+    models = _models(proxy)
+    inside, outside = [], []
+    for depth in depths:
+        if depth >= proxy.stock.Shape.BoundBox.ZMax:
+            continue
+        above = solid_projection(models, depth - obj.ZStockToLeave.Value)
+        keep, pockets = adaptive_regions.full_areas(above)
+        if keep.Wires:
+            _add_region(outside, keep, depth, keep)
+        else:
+            outside.append({"region": keep, "area": keep, "depths": [depth]})
+        for face in pockets:
+            _add_region(inside, face, depth, face)
+    return inside, outside
 
 
 def _picked_regions(proxy, obj, depths, reach_mm, material=None):
@@ -331,7 +348,7 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
     with its proxy (model and stock of its Job); top: of the stock.
 
     On the full levels (adaptive.full_levels: the Z steps and the lowest)
-    the whole area: around the whole model FreeCAD's (its roughing helper),
+    the whole area: _full_regions or FreeCAD's roughing helper,
     for picked floors AvangardeCam's (_picked_regions). On a level only a
     floor has, the area around the floors lying there only: their
     outlines grown by FLOOR_REACH tool diameters and Finish XY
@@ -362,9 +379,11 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
     shifted = [z + EPSILON_MM for z in full]
     if obj.Base:
         inside, outside = _picked_regions(proxy, obj, shifted, tool_diameter_mm / 2.0, material)
-    else:
+    elif not adaptive.experimental_adaptive:
         with _safe_projections():
             inside, outside = PathAdaptive._workingEdgeHelperRoughing(proxy, obj, shifted)
+    else:
+        inside, outside = _full_regions(proxy, obj, shifted)
     found = [(inside, outside)]
     floors = floor_faces([o.Shape for o in proxy.model])
     within = None
@@ -395,6 +414,13 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
                 shape = _without_empty(shape, stock.face, is_inside)
                 if shape is None:
                     continue  # all of it emptied by the setup before
+            if adaptive.experimental_adaptive and is_inside:
+                disk = adaptive_regions.circle(shape)
+                if disk is not None:
+                    native = adaptive_round.plan(*disk, tool_diameter_mm, adaptive, max(0.001, float(obj.Tolerance)))
+                    if native is not None:
+                        result.append(clearing.Piece(own, above, *native))
+                        continue
             path2d = PathAdaptive.convertTo2d(_discretized(shape))
             cleared = _clear_area(obj, adaptive, tool_diameter_mm, kind, stock.paths, path2d)
             for helix, start, paths in cleared:

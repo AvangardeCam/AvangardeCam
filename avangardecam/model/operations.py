@@ -463,6 +463,8 @@ class Adaptive:
     tool moves rapid this much above the level it cuts (the user's choice:
     0.5 mm). finishing_pass: a last pass along the walls of each area
     (FreeCAD's finishing profile).
+    experimental_adaptive: use the AvangardeCam region planner for the
+    whole model and the native spiral for supported circular pockets.
     """
 
     z_depth_mm: float
@@ -474,6 +476,7 @@ class Adaptive:
     lift_mm: float = LIFT_MM
     finishing_pass: bool = True
     start_z_mm: Optional[float] = None
+    experimental_adaptive: bool = False
 
     KIND = "adaptive"
 
@@ -554,6 +557,8 @@ _KINDS = {Contour.KIND: Contour, Drilling.KIND: Drilling, ThreadMilling.KIND: Th
 def to_json(operation):
     data = {"kind": operation.KIND}
     data.update(asdict(operation))
+    if isinstance(operation, Adaptive) and not operation.experimental_adaptive:
+        data.pop("experimental_adaptive")  # keep standard operations readable by earlier versions
     return json.dumps(data, sort_keys=True)
 
 

@@ -221,6 +221,12 @@ class AdaptiveFields(QtCore.QObject):
         self.finishing.setChecked(adaptive.finishing_pass)
         self.finishing.toggled.connect(lambda *_args: self.typed.emit())
         advanced.addRow(self.finishing)
+        self.experimental = QtWidgets.QCheckBox(tr("AvangardeCam Adaptive (experimental)"))
+        self.experimental.setObjectName("AvangardeCamAdaptiveExperimental")
+        self.experimental.setToolTip(tr("Use AvangardeCam regions and spiral paths for supported round pockets. Other shapes use libarea for XY moves."))
+        self.experimental.setChecked(adaptive.experimental_adaptive)
+        self.experimental.toggled.connect(lambda *_args: self.typed.emit())
+        advanced.addRow(self.experimental)
         form.addRow(self.advanced)
         self.advanced.setVisible(False)
         self.more.toggled.connect(self._show_advanced)
@@ -261,6 +267,7 @@ class AdaptiveFields(QtCore.QObject):
             step_over_percent=self.step_over.value(),
             helix_angle_deg=self.helix.value(),
             finishing_pass=self.finishing.isChecked(),
+            experimental_adaptive=self.experimental.isChecked(),
             **values,
         )
 
@@ -290,6 +297,9 @@ class AdaptiveFields(QtCore.QObject):
         self.finishing.blockSignals(True)
         self.finishing.setChecked(adaptive.finishing_pass)
         self.finishing.blockSignals(False)
+        self.experimental.blockSignals(True)
+        self.experimental.setChecked(adaptive.experimental_adaptive)
+        self.experimental.blockSignals(False)
 
 
 class AdaptiveDialog(QtWidgets.QDialog):

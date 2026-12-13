@@ -275,11 +275,14 @@ def step6():
         check(values == (-12.0, 4.0), "with its values: {}".format(values))
         check(field(dialog, "AvangardeCamAdaptiveTool").currentText().startswith("T5 "), "and its tool")
         field(dialog, "AvangardeCamAdaptiveStepOver").setValue(15.0)
+        experimental = field(dialog, "AvangardeCamAdaptiveExperimental")
+        check(not experimental.isChecked(), "the new planner is opt-in")
+        experimental.setChecked(True)
         dialog.accept()
 
     modal(edit)
     handlers().edit_operation(OP)  # until the window closes
-    check(cam().adaptive_of(OP)[1] == operations().Adaptive(-12.0, 4.0, 15.0), "edited: step over 15 %")
+    check(cam().adaptive_of(OP)[1] == operations().Adaptive(-12.0, 4.0, 15.0, experimental_adaptive=True), "edited: step over 15 %")
     later(500, step7)
 
 
@@ -331,7 +334,7 @@ def step8():
 @safe
 def step9():
     ops = cam().operations(cam().find_job(doc()))
-    check([cam().adaptive_of(o)[1] for o in ops] == [operations().Adaptive(-12.0, 4.0, 15.0), operations().Adaptive(0.0, 4.0)], "reopened: both clearings")  # fmt: skip
+    check([cam().adaptive_of(o)[1] for o in ops] == [operations().Adaptive(-12.0, 4.0, 15.0, experimental_adaptive=True), operations().Adaptive(0.0, 4.0)], "reopened: both clearings")  # fmt: skip
     for op in ops:
         op.touch()
     doc().recompute()

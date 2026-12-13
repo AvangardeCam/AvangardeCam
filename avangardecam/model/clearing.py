@@ -28,7 +28,7 @@ LINK = "link"  # over cleared floor, lift_mm above the level
 UP = "up"  # over uncut material, at the safe height
 
 _SAME_MM = 1e-6
-_HELIX_MM = 0.01  # FreeCAD: no helix this small; the helix runs this much inside its start
+HELIX_INSET_MM = 0.01  # FreeCAD: no helix this small; the helix runs this much inside its start
 
 
 class Piece(NamedTuple):
@@ -46,7 +46,7 @@ def helix_radius(piece):
     if piece.helix is None:
         return 0.0
     radius = math.hypot(piece.start[0] - piece.helix[0], piece.start[1] - piece.helix[1])
-    return radius - _HELIX_MM if radius > _HELIX_MM else 0.0
+    return radius - HELIX_INSET_MM if radius > HELIX_INSET_MM else 0.0
 
 
 def half_turns(depth_mm, radius_mm, angle_deg):

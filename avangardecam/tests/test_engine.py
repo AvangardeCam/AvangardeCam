@@ -1786,6 +1786,38 @@ class TestEngine(unittest.TestCase):
             self.assertCleared(cuts[-6.8], [(x - 5, y), (x + 5, y)], 3.1, "both counterbores")
         self.assertCleared(cuts[-11.0], [(-35.5, 9.5), (-23, 20.5), (-23, -20.5)], 3.1, "outside on the full level")
 
+    def test_experimental_adaptive_round_pocket_and_island(self):
+        """Generate the circular path without libarea and keep XY stock.
+        A central island disqualifies the disk, even with a round outer wire."""
+        import Part
+        from unittest.mock import patch
+        from avangardecam.engine import adaptive, adaptive_regions
+
+        shape = Part.makeBox(40, 30, 10, FreeCAD.Vector(-20, -15, -10))
+        plate = self.doc.addObject("Part::Feature", "Plate")
+        plate.Shape = shape.cut(Part.makeCylinder(5.5, 6.8, FreeCAD.Vector(0, 0, -6.8)))
+        self.doc.recompute()
+        job = cam.ensure_job(self.doc, [plate])
+        cam.set_stock(job, stock.BoxStock(1, 1, 1, 1, 0, 0))
+        tc = cam.add_tool(job, self.variant(5, "Aluminium"))
+        settings = operations.Adaptive(-6.8, finish_xy_mm=0.2, finish_z_mm=0.1, experimental_adaptive=True)
+        with patch.object(adaptive, "_clear_area", return_value=[]) as solver:
+            op = cam.add_adaptive(job, settings, tc)
+        self.assertTrue(solver.called)  # outer contour
+        self.assertEqual(cam.adaptive_of(op)[1], settings)
+        cuts = self.cuts(op)[-6.7]
+        self.assertAlmostEqual(max(math.hypot(*p) for segment in cuts for p in segment), 2.3, places=5)
+        self.assertCleared(cuts, [(5.25 * math.cos(i), 5.25 * math.sin(i)) for i in range(32)], 3.0, "wall")
+
+        hole = Part.Face(Part.Wire(Part.makeCircle(5.5)))
+        island = Part.Face(Part.Wire(Part.makeCircle(1.0)))
+        outer = Part.makePlane(40, 30, FreeCAD.Vector(-20, -15, 0))
+        keep, pockets = adaptive_regions.full_areas(Part.makeCompound([outer.cut(hole), island]))
+        self.assertAlmostEqual(keep.Area, outer.Area)
+        self.assertEqual(len(pockets), 1)
+        self.assertAlmostEqual(pockets[0].Area, hole.Area - island.Area)
+        self.assertIsNone(adaptive_regions.circle(pockets[0]))
+
     def test_adaptive_floor_between_steps(self):
         """The user's plate: on a level only a floor has (a counterbore 6
         deep between the Z steps of 8) the tool cleared all round the part;
