@@ -159,7 +159,11 @@ through `places`/`at_places`). The machine's table stands under the fixture as f
 that vise's X/Y move into a move of the part with it (`Fixture.moved`, `with_part_moved`): the other
 vises stay on the table, the table (`engine.machine_table.top`) and the preset move the other way.
 The moving jaw has the fixed jaw's parallel (`Vise.own_parallel` false, kept in `__post_init__`)
-until Custom parallel is ticked.
+until Custom parallel is ticked. Soft jaws cut to the part (`model/engine soft_jaws.py`, `Vise.soft`) hold a part
+clamped at an angle (the setup's zero point on the slanted face): two blocks a gap apart in place of
+the parallels, the part's section across the jaws in bands of 0.5 mm (`mesh_bands`, from the stock
+the setup starts from: `engine.next_setup.start_mesh`, cached) cut out of them, the steel jaws behind
+them; the vise still lays itself out around the stock.
 The fixture can be turned off (kept, neither drawn nor checked) and the machine's table turned on
 under it (off at first). While the fixture is on, Verify and Play check the tool against its boxes
 and the table's (`model/engine/ui fixture_crashes.py`): every move, rapid or cutting, with the

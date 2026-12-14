@@ -88,7 +88,11 @@ obrót 90°/180°).
    Osie setupu = osie maszyny (zero nieobrócone wokół Z). Soraluce nie ma jeszcze danych stołu.
 2. **Wyposażenie na stole:** imadło (obecne bryły: łoże, prowadnice, korpusy, szczęki 125 × 40,
    komplet 24 listew) postawione na stole z pozycją i obrotem, również na boku. Jedno lub dwa imadła.
-3. **Detal w imadle:** reguły mocowania (snap luźnej szczęki, listwy, błąd przy skosie), wysunięcie jako
+3. **Detal w imadle:**
+   **Detal pod kątem zrobiony (14.12.2026):** kąt daje zero setupu (Snap-0-Point / Next setup na skośnej
+   ścianie), imadło dalej snapuje się do stocka, a miękkie szczęki („Soft jaws cut to the part”) mają
+   wycięty przekrój detalu wzdłuż szczęk (pasy 0,5 mm), liczony z prawdziwego stocka (z poprzedniego
+   setupu albo z pliku). Dalej w tym etapie: reguły mocowania (snap luźnej szczęki, listwy, błąd przy skosie), wysunięcie jako
    zamiar, Manipulate detail, preset wyliczony z łańcucha. Imadło przestaje być układane wokół stocka.
 4. **Kolizje:** ruchy maszyny przeniesione do osi maszyny i sprawdzone z wyposażeniem i stołem w Play
    i Verify.

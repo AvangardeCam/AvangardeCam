@@ -88,14 +88,23 @@ def blocks(job):
     fixture = fixture_of(job)
     if fixture is None or not fixture.on or job.Stock is None:
         return []
-    return model.blocks(fixture, cam.stock_bounds(job))
+    return model.blocks(fixture, cam.stock_bounds(job), section(job, fixture))
 
 
 def grip(job, vise, index):
     fixture = fixture_of(job)
     if fixture is None or job.Stock is None:
         return None
-    return model.grip(fixture, vise, index, cam.stock_bounds(job))
+    return model.grip(fixture, vise, index, cam.stock_bounds(job), section(job, fixture))
+
+
+def section(job, fixture):
+    """The part's section for the fixture's soft jaws (engine.soft_jaws), None without them."""
+    if all(v.soft is None for v in fixture.vises):
+        return None
+    from avangardecam.engine import soft_jaws
+
+    return soft_jaws.bands(job, fixture)
 
 
 def shapes(job):

@@ -192,7 +192,8 @@ def new_fixture(d):
     check(not d.table.isChecked(), "the machine's table off at first")
     d.table.setChecked(True)
     groups = sorted(g.title() for g in d.findChildren(QtWidgets.QGroupBox))
-    check(groups == ["Fixed jaw", "Moving jaw"], "a group per jaw: {}".format(groups))
+    check(groups == ["Fixed jaw", "Moving jaw", "Soft jaws cut to the part"], "a group per jaw, soft jaws: {}".format(groups))
+    check(not d.soft.group.isChecked(), "no soft jaws at first")
     fields = d.parallels[1]
     check(not d.custom.isChecked() and not fields.choice.isEnabled(), "the moving jaw's parallel locked without Custom")
     d.parallels[0].select(12, 30)
@@ -487,6 +488,40 @@ def step12():
     FreeCAD.ActiveDocument.undo()
     app_process()
     check(engine().fixture_of(job()) == old, "undo: back in one step")
+    later(300, step13)
+
+
+@safe
+def step13():
+    menu = right_click(item("vise", job().Name + ":0"))
+    action = menu_action(menu, "AvangardeCamEditVise")
+    menu.close()
+    modal(soft_jaws, name="AvangardeCamViseDialog")
+    action.trigger()
+    later(800, step14)
+
+
+def soft_jaws(d):
+    check(not d.soft.group.isChecked(), "Edit vise: no soft jaws at first")
+    d.soft.group.setChecked(True)
+    d.soft.held_box.setProperty("rawValue", 5.0)
+    ok_button(d).click()
+
+
+@safe
+def step14():
+    vise = engine().fixture_of(job()).vises[0]
+    check(vise.soft is not None and vise.soft.held_mm == 5.0, "soft jaws on the vise, the part 5 mm in them")
+    parts = [b.part for b in engine().blocks(job()) if b.vise == 0]
+    check("soft jaw" in parts and "parallel" not in parts, "soft jaws drawn, no parallels: {}".format(sorted(set(parts))))
+    check(engine().grip(job(), 0, 0)[0] == 5.0, "the grip: 5 mm in the soft jaws")
+    found = item("jaw", job().Name + ":0:0")
+    check(found is not None and found.text(0) == "Fixed jaw  (soft jaw)", "the list: the jaw with a soft jaw")
+    found = item("vise", job().Name + ":0")
+    panel().tree.setCurrentItem(found)
+    app_process()
+    check(str(rows().get("Soft jaws", "")).endswith("the part 5.00 mm in them"), "the vise's details: {}".format(rows().get("Soft jaws")))
+    shot("fixtures_11_soft_jaws")
     finish()
 
 

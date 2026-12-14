@@ -26,6 +26,7 @@ from avangardecam import tr
 from avangardecam.engine import ProjectError
 from avangardecam.engine import fixtures as engine
 from avangardecam.model import fixtures as model
+from avangardecam.model import soft_jaws as model_soft
 from avangardecam.ui import manual, window_fit
 
 _NODE_NAME = "AvangardeCamFixture"
@@ -35,6 +36,7 @@ COLORS = {
     "body": (0.23, 0.39, 0.54),
     "jaw": (0.53, 0.64, 0.72),
     "parallel": (0.94, 0.63, 0.18),
+    "soft jaw": (0.80, 0.81, 0.79),  # aluminium
     "spindle": (0.17, 0.28, 0.40),
 }
 
@@ -52,7 +54,12 @@ MANUAL = (
     "under the vises, and the fixture's details give the preset that follows on the machine. The stock rests on the "
     "highest parallel of the vise; the other parallel stands on the same seat, so a lower one leaves a gap. More "
     "vises stand in a row along the jaws, the outer ones holding a long stock near its ends. The fixture follows "
-    "the stock: other allowances or a moved zero point keep the jaws at its sides.\n\nIn the project list the "
+    "the stock: other allowances or a moved zero point keep the jaws at its sides.\n\nSoft jaws cut to the part hold a "
+    "part at an angle: put the setup's zero point on the slanted face (Snap-0-Point or Next setup), so that the "
+    "part lies turned, and tick Soft jaws (Fixture or Edit vise). Two aluminium jaws a gap apart take the place of "
+    "the parallels, the part sinks into them as far as asked (0: a third of its height) and its shape, seen along "
+    "the jaws, is cut into them; they are made thicker or higher when the part needs it. The stock is cut in as it "
+    "is: the one another setup left or a blank from a file; a stock that is a box, as a box.\n\nIn the project list the "
     "fixture is under its setup: Fixtures, each vise by its kind (open it for its jaws), the machine's table. The "
     "eye beside each one hides it in 3D or shows it again; only the view: Verify and Play still check it. A right "
     "click on Fixtures: Edit fixture... (how many vises, the parallels of all, the machine's table), Turn off / "
@@ -96,12 +103,12 @@ def draw(job, on):
     pick = coin.SoPickStyle()
     pick.style = coin.SoPickStyle.UNPICKABLE  # clicks go to the part and the stock
     node.addChild(pick)
-    for block in found:
-        node.addChild(_box(coin, block.bounds, COLORS[block.part]))
+    for block in found:  # the soft jaws' bands without their edges: they would look hatched
+        node.addChild(_box(coin, block.bounds, COLORS[block.part], edges=block.part != "soft jaw"))
     root.addChild(node)
 
 
-def _box(coin, bounds, color):
+def _box(coin, bounds, color, edges=True):
     sep = coin.SoSeparator()
     at = coin.SoTranslation()
     at.translation.setValue(
@@ -110,6 +117,12 @@ def _box(coin, bounds, color):
     sep.addChild(at)
     cube = coin.SoCube()
     cube.width, cube.height, cube.depth = bounds.size
+    if not edges:
+        material = coin.SoMaterial()
+        material.diffuseColor.setValue(*color)
+        sep.addChild(material)
+        sep.addChild(cube)
+        return sep
     edges = coin.SoSeparator()
     style = coin.SoDrawStyle()
     style.style = coin.SoDrawStyle.LINES
@@ -136,8 +149,8 @@ def parallel_text(parallel):
     return "{} {:g} × {:g}".format(tr("parallel"), parallel.thickness_mm, parallel.height_mm)
 
 
-def jaw_text(jaw, index):
-    return "{}  ({})".format(tr(model.jaw_name(index)), parallel_text(jaw.parallel))
+def jaw_text(jaw, index, soft=False):
+    return "{}  ({})".format(tr(model.jaw_name(index)), tr("soft jaw") if soft else parallel_text(jaw.parallel))
 
 
 def grip_text(job, vise, index):
@@ -269,6 +282,53 @@ class ParallelFields:
         return model.Parallel(_value(self.thickness_box), _value(self.height_box), _value(self.length_box))
 
 
+class SoftJawFields:
+    """Soft jaws cut to the part, ticked or not, and their size."""
+
+    def __init__(self, box, soft, name):
+        self.group = QtWidgets.QGroupBox(tr("Soft jaws cut to the part"))
+        self.group.setObjectName(name)
+        self.group.setCheckable(True)
+        self.group.setChecked(soft is not None)
+        self.group.setToolTip(tr("For a part clamped at an angle (Snap-0-Point on the slanted face): two aluminium jaws with the part's shape cut into them, instead of the parallels"))  # fmt: skip
+        form = QtWidgets.QFormLayout(self.group)
+        shown = soft or model_soft.SoftJaws()
+        self.thickness_box = _length(shown.thickness_mm, 0.0, model_soft.MAX_MM, name + "Thickness")
+        self.thickness_box.setToolTip(tr("Each soft jaw across the jaws; made thicker when the part needs it"))
+        self.height_box = _length(shown.height_mm, 0.0, model_soft.MAX_MM, name + "Height")
+        self.height_box.setToolTip(tr("From the vise's seat; made higher when the part sits deeper"))
+        self.gap_box = _length(shown.gap_mm, 0.0, model_soft.MAX_MM, name + "Gap")
+        self.gap_box.setToolTip(tr("Between the two soft jaws as they clamp the part"))
+        self.held_box = _length(shown.held_mm, 0.0, model_soft.MAX_MM, name + "Held")
+        self.held_box.setToolTip(tr("How far the part sits in the soft jaws from its lowest point; 0: a third of its height"))
+        form.addRow(tr("Soft jaw thickness") + ":", self.thickness_box)
+        form.addRow(tr("Soft jaw height") + ":", self.height_box)
+        form.addRow(tr("Gap between them") + ":", self.gap_box)
+        form.addRow(tr("Part in the jaws") + ":", self.held_box)
+        box.addWidget(self.group)
+
+    def soft(self):
+        if not self.group.isChecked():
+            return None
+        return model_soft.SoftJaws(_value(self.thickness_box), _value(self.height_box), _value(self.gap_box), _value(self.held_box))
+
+
+def soft_text(job, fixture, index):
+    """The soft jaws of a vise as laid out: size, gap, how far the part sits in them."""
+    from avangardecam.ui import details
+    from avangardecam.engine import freecad_cam as cam
+
+    vise = fixture.vises[index]
+    if vise.soft is None or job.Stock is None:
+        return None
+    found = model.soft_layout(fixture, index, cam.stock_bounds(job), engine.section(job, fixture))
+    thickness, height, held = model_soft.describe(found)
+    text = tr("{} × {}, gap {}, the part {} in them").format(details.mm(thickness), details.mm(height), details.mm(vise.soft.gap_mm), details.mm(held))  # fmt: skip
+    if model_soft.wider(vise.soft, found):
+        text += "  " + tr("(made bigger for the part)")
+    return text
+
+
 def _custom_tick(name, own):
     tick = QtWidgets.QCheckBox(tr("Custom parallel"))
     tick.setObjectName(name)
@@ -379,9 +439,12 @@ class FixtureDialog(_Dialog):
                 inner.addRow("", self.custom)
             self.parallels.append(ParallelFields(inner, first.jaws[index].parallel, "AvangardeCamFixture{}Parallel".format(name)))  # fmt: skip
             box.addWidget(group)
+        self.soft = SoftJawFields(box, first.soft, "AvangardeCamFixtureSoft")
+        self.soft.group.toggled.connect(self._soft_toggled)
         self.parallels[model.FIXED].changed(self._follow)
         self.custom.toggled.connect(lambda *_args: self._follow())
         self._follow()
+        self._soft_toggled(self.soft.group.isChecked())
         note = QtWidgets.QLabel(
             tr("The parallels are given to the jaws of every vise. Each vise and each jaw can be changed on its own later: a right click on it in the project list.")  # fmt: skip
         )
@@ -393,6 +456,12 @@ class FixtureDialog(_Dialog):
         self.kind.currentIndexChanged.connect(self._kind_chosen)
         self.setMinimumWidth(480)
         window_fit.fit_contents(self)
+
+    def _soft_toggled(self, on):
+        """Soft jaws: no parallels."""
+        for group in self.findChildren(QtWidgets.QGroupBox):
+            if group.objectName() in ("AvangardeCamFixtureFixedGroup", "AvangardeCamFixtureMovingGroup"):
+                group.setEnabled(not on)
 
     def _follow(self):
         """Without Custom the moving jaw's parallel is the fixed jaw's, locked."""
@@ -423,7 +492,7 @@ class FixtureDialog(_Dialog):
             if old.kind != kind:  # the thickness of the other kind's jaws, where it stood
                 old = replace(_kind_vise(kind), shift_x_mm=old.shift_x_mm, shift_y_mm=old.shift_y_mm, shift_z_mm=old.shift_z_mm, jaws=old.jaws)  # fmt: skip
             jaws = tuple(model.Jaw(*old.jaws[j].shift, parallel=parallels[j]) for j in (model.FIXED, model.MOVING))
-            found.append(model.Vise(_value(self.width_box), _value(self.height_box), old.jaw_thickness_mm, old.body_thickness_mm, *old.shift, jaws=jaws, kind=kind, own_parallel=own))  # fmt: skip
+            found.append(model.Vise(_value(self.width_box), _value(self.height_box), old.jaw_thickness_mm, old.body_thickness_mm, *old.shift, jaws=jaws, kind=kind, own_parallel=own, soft=self.soft.soft()))  # fmt: skip
         on = self.old.on if self.old is not None else True
         hidden = self.old.hidden if self.old is not None else ()
         moved = self.old.moved if self.old is not None else (0.0, 0.0)
@@ -481,6 +550,7 @@ class ViseDialog(_Dialog):
         if vise.kind == model.NC:
             self.body_box.setEnabled(False)
             self.body_box.setToolTip(tr("The NC vise has one body under both jaws"))
+        self.soft = SoftJawFields(box, vise.soft, "AvangardeCamViseSoft")
         self.message = _message()
         box.addWidget(self.message)
         box.addWidget(_buttons(self, tr("Change vise")))
@@ -516,7 +586,7 @@ class ViseDialog(_Dialog):
         x, y, z = (_value(f) for f in self.shift)
         return model.Vise(
             _value(self.width_box), _value(self.height_box), _value(self.thickness_box), _value(self.body_box),
-            x, y, z, jaws=self.vise.jaws, kind=self.vise.kind,
+            x, y, z, jaws=self.vise.jaws, kind=self.vise.kind, own_parallel=self.vise.own_parallel, soft=self.soft.soft(),
         )  # fmt: skip
 
     def _trial(self):
@@ -778,7 +848,7 @@ def add_to_list(panel, setup_item, job):
         child.setToolTip(0, tr("Right click: Edit vise... (move it, its size). Open it for its jaws"))
         _eye(child, fixture, model.view_key(v))
         for j, jaw in enumerate(vise.jaws):
-            leaf = panel._add_item(child, JAW, jaw_key(job, v, j), jaw_text(jaw, j))
+            leaf = panel._add_item(child, JAW, jaw_key(job, v, j), jaw_text(jaw, j, vise.soft is not None))
             leaf.setToolTip(0, tr("Right click: Edit jaw... (move it, its parallel)"))
             _eye(leaf, fixture, model.view_key(v, j))
         child.setExpanded(False)  # its jaws when the user opens it
@@ -926,12 +996,17 @@ def view(job, vise, jaw):
             result.add_row(tr("Stock out"), "{}− {}   {}+ {}".format(axis, details.mm(neg), axis, details.mm(pos)))
             if v.kind == model.NC:
                 stock = cam.stock_bounds(job)
-                text = details.mm(model.opening(fixture, vise, stock))
-                if not model.opens_enough(fixture, vise, stock):
+                bands = engine.section(job, fixture)
+                text = details.mm(model.opening(fixture, vise, stock, bands))
+                if not model.opens_enough(fixture, vise, stock, bands):
                     text += "  " + tr("more than the vise opens ({})").format(details.mm(model.NC_OPENING_MM))
                 result.add_row(tr("Opening"), text)
-        for j in (model.FIXED, model.MOVING):
-            result.add_row(tr(model.jaw_name(j)), parallel_text(v.jaws[j].parallel))
+        soft = soft_text(job, fixture, vise)
+        if soft is not None:
+            result.add_row(tr("Soft jaws"), soft)
+        else:
+            for j in (model.FIXED, model.MOVING):
+                result.add_row(tr(model.jaw_name(j)), parallel_text(v.jaws[j].parallel))
         result.add_button(tr("Edit vise..."), lambda: edit_vise(job, vise), "AvangardeCamEditViseButton")
         return result
     found = v.jaws[jaw]

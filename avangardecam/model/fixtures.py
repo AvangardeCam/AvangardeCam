@@ -25,6 +25,7 @@ import json
 from dataclasses import asdict, dataclass, field, replace
 from typing import NamedTuple, Optional
 
+from avangardecam.model import soft_jaws
 from avangardecam.model.stock import Bounds
 
 MAX_MM = 2000.0  # a jaw, a parallel
@@ -132,6 +133,7 @@ class Vise:
     jaws: tuple = (Jaw(), Jaw())  # FIXED, MOVING
     kind: str = SCHEMATIC  # VISE_KINDS
     own_parallel: bool = False  # the moving jaw's own parallel; else the fixed jaw's (Custom)
+    soft: Optional[soft_jaws.SoftJaws] = None  # soft jaws cut to the part (no parallels then)
 
     def __post_init__(self):
         """Without its own parallel the moving jaw has the fixed jaw's."""
@@ -153,6 +155,11 @@ class Vise:
             raise FixtureError("A vise has two jaws.")
         for jaw in self.jaws:
             jaw.validate()
+        if self.soft is not None:
+            try:
+                self.soft.validate()
+            except soft_jaws.SoftJawError as exc:
+                raise FixtureError(str(exc))
 
     @property
     def shift(self):
@@ -317,7 +324,8 @@ def from_text(text):
             jaws = tuple(_jaw(j) for j in item.pop("jaws"))
             if "own_parallel" not in item:  # saved before: its own when it differs
                 item["own_parallel"] = len(jaws) == 2 and jaws[MOVING].parallel != jaws[FIXED].parallel
-            found.append(Vise(jaws=jaws, **item))
+            soft = item.pop("soft", None)
+            found.append(Vise(jaws=jaws, soft=soft_jaws.SoftJaws(**soft) if soft else None, **item))
         hidden = tuple(str(k) for k in data.get("hidden", ()))
         mx, my = (float(v) for v in data.get("moved", (0.0, 0.0)))
         return Fixture(tuple(found), data.get("along", ALONG_Y), bool(data.get("on", True)), bool(data.get("table", False)), hidden, mx, my)  # fmt: skip
@@ -331,8 +339,31 @@ def from_text(text):
 class Block(NamedTuple):
     vise: int  # index of the vise
     jaw: Optional[int]  # index of the jaw it goes with, None: the vise's bed and rails
-    part: str  # "bed", "rail", "body", "jaw", "parallel"
+    part: str  # "bed", "rail", "body", "jaw", "parallel", "soft jaw"
     bounds: Bounds
+
+
+def soft_layout(fixture, index, stock, bands=None):
+    """The soft jaws of a vise laid around the stock (model.soft_jaws.Layout),
+    None without them. bands: the part's section across the jaws
+    (soft_jaws.mesh_bands; None: the stock is a box)."""
+    vise = fixture.vises[index]
+    if vise.soft is None:
+        return None
+    return soft_jaws.layout(vise.soft, stock, fixture.along == ALONG_Y, bands)
+
+
+def _faces(fixture, index, stock, bands=None):
+    """(z of the seat, where the fixed jaw's inside stands across the jaws,
+    where the moving one's) before the jaws are moved: at the stock's
+    sides, or behind the soft jaws."""
+    vise = fixture.vises[index]
+    _mid, back, front, _length = _frame(fixture, stock)
+    soft = soft_layout(fixture, index, stock, bands)
+    if soft is None:
+        return seat_z(vise, stock), back, front
+    reach = soft.inner + soft.thickness
+    return soft.bottom + vise.shift_z_mm, soft.middle + reach, soft.middle - reach
 
 
 def seat_z(vise, stock):
@@ -466,12 +497,13 @@ def unmoved(fixture):
     return replace(fixture, vises=vises)
 
 
-def blocks(fixture, stock):
-    """The fixture's boxes around the stock (Bounds in the setup's coordinates)."""
-    _mid, back, front, _length = _frame(fixture, stock)
+def blocks(fixture, stock, bands=None):
+    """The fixture's boxes around the stock (Bounds in the setup's
+    coordinates); bands: the part's section for soft jaws (soft_layout)."""
     result = []
     for index, (vise, middle) in enumerate(zip(fixture.vises, middles(fixture, stock))):
-        seat = seat_z(vise, stock)
+        seat, back, front = _faces(fixture, index, stock, bands)
+        soft = soft_layout(fixture, index, stock, bands)
         u0, u1 = middle - vise.jaw_width_mm / 2.0, middle + vise.jaw_width_mm / 2.0
         backs = []  # the backs of the bodies across the jaws, as their jaws were moved
         for j, jaw in enumerate(vise.jaws):
@@ -483,11 +515,15 @@ def blocks(fixture, stock):
             v0, v1 = sorted((face, jaw_end))
             box = _box(u0, u1, v0, v1, seat, seat + vise.jaw_height_mm, fixture.along, shift)
             result.append(Block(index, j, "jaw", box))
+            if soft is not None:  # in front of the jaw, the part's shape cut out; no parallel
+                for v0, v1, z0, z1 in soft_jaws.pieces(soft, 1 if j == FIXED else -1):
+                    box = _box(u0, u1, v0, v1, z0 + vise.shift_z_mm, z1 + vise.shift_z_mm, fixture.along, shift)
+                    result.append(Block(index, j, "soft jaw", box))
             if vise.kind != NC:
                 v0, v1 = sorted((jaw_end, body_end))
                 box = _box(u0, u1, v0, v1, seat, seat + vise.jaw_height_mm - BODY_LOWER_MM, fixture.along, shift)
                 result.append(Block(index, j, "body", box))
-            if jaw.parallel is not None:
+            if jaw.parallel is not None and soft is None:
                 p = jaw.parallel
                 p0, p1 = middle - p.length_mm / 2.0, middle + p.length_mm / 2.0
                 v0, v1 = sorted((face, face - out * p.thickness_mm))
@@ -522,19 +558,19 @@ def _nc_body(index, middle, back, seat, along, shift):
     return [Block(index, None, "body", body), Block(index, None, "spindle", end)]
 
 
-def opening(fixture, index, stock):
+def opening(fixture, index, stock, bands=None):
     """How far apart a vise's jaws stand (mm), as they hold the stock and are moved."""
     vise = fixture.vises[index]
-    _mid, back, front, _length = _frame(fixture, stock)
+    _seat, back, front = _faces(fixture, index, stock, bands)
     fixed, moving = (_across(fixture, jaw.shift)[1] for jaw in vise.jaws)
     return (back + fixed) - (front + moving)
 
 
-def opens_enough(fixture, index, stock):
+def opens_enough(fixture, index, stock, bands=None):
     """Whether the vise opens as wide as it holds the stock (the NC vise up
     to NC_OPENING_MM; the schematic one any width)."""
     vise = fixture.vises[index]
-    return vise.kind != NC or opening(fixture, index, stock) <= NC_OPENING_MM + 1e-9
+    return vise.kind != NC or opening(fixture, index, stock, bands) <= NC_OPENING_MM + 1e-9
 
 
 def overhang(fixture, index, stock):
@@ -564,9 +600,13 @@ def with_shift_along(fixture, vise, value):
     return replace(vise, shift_y_mm=value)
 
 
-def grip(fixture, vise, index, stock):
-    """How high a jaw holds the stock (mm, 0 when it does not reach it)
-    and how far the stock's top stands above the jaw (minus: below it)."""
-    jaw = next(b.bounds for b in blocks(fixture, stock) if b.vise == vise and b.jaw == index and b.part == "jaw")
-    held = max(0.0, min(jaw.z_max, stock.z_max) - max(jaw.z_min, stock.z_min))
-    return held, stock.z_max - jaw.z_max
+def grip(fixture, vise, index, stock, bands=None):
+    """How high a jaw (its soft jaw if it has one) holds the stock (mm, 0
+    when it does not reach it) and how far the stock's top stands above
+    the jaw (minus: below it)."""
+    part = "jaw" if fixture.vises[vise].soft is None else "soft jaw"
+    found = [b.bounds for b in blocks(fixture, stock, bands) if b.vise == vise and b.jaw == index and b.part == part]
+    top = max(b.z_max for b in found)
+    bottom = min(b.z_min for b in found)
+    held = max(0.0, min(top, stock.z_max) - max(bottom, stock.z_min))
+    return held, stock.z_max - top
