@@ -297,6 +297,33 @@ def blocks(fixture, stock):
     return result
 
 
+def overhang(fixture, index, stock):
+    """How far the stock sticks out past the ends of a vise's jaws along
+    them: (on the minus side, on the plus side), mm; minus: the jaw reaches
+    past the stock there. The jaws' own shifts are left out: the vise's."""
+    vise = fixture.vises[index]
+    middle = middles(fixture, stock)[index] + _across(fixture, vise.shift)[0]
+    low, high = (stock.x_min, stock.x_max) if fixture.along == ALONG_Y else (stock.y_min, stock.y_max)
+    return (middle - vise.jaw_width_mm / 2.0) - low, high - (middle + vise.jaw_width_mm / 2.0)
+
+
+def shift_for_overhang(fixture, index, stock, side, mm):
+    """The vise's shift along the jaws (in the setup's X for jaws across Y,
+    else Y) that makes the stock stick out mm past the jaws on side (-1:
+    the minus side, +1: the plus side)."""
+    vise = fixture.vises[index]
+    along = _across(fixture, vise.shift)[0]
+    neg, pos = overhang(fixture, index, stock)
+    return along + (mm - neg) if side < 0 else along - (mm - pos)
+
+
+def with_shift_along(fixture, vise, value):
+    """The vise with its shift along the jaws set to value."""
+    if fixture.along == ALONG_Y:
+        return replace(vise, shift_x_mm=value)
+    return replace(vise, shift_y_mm=value)
+
+
 def grip(fixture, vise, index, stock):
     """How high a jaw holds the stock (mm, 0 when it does not reach it)
     and how far the stock's top stands above the jaw (minus: below it)."""

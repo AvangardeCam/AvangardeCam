@@ -30,7 +30,6 @@ COLORS = {
     "jaw": (0.53, 0.64, 0.72),
     "parallel": (0.94, 0.63, 0.18),
 }
-TRANSPARENCY = 0.1
 
 FIXTURE = "fixture"  # kinds of the project list's entries: the fixture's name is its Job's,
 VISE = "vise"  # a vise's "<Job name>:<vise>",
@@ -44,7 +43,8 @@ MANUAL = (
     "side by side along the jaws and hold a long stock near its ends. The fixture follows the stock: other "
     "allowances or a moved zero point keep the jaws at its sides.\n\nIn the project list the fixture is under its "
     "setup. A right click on it: Edit fixture... (one vise or two, the parallels of all), Delete. On a vise: Edit "
-    "vise... moves it along the setup's X, Y and Z and changes its size. On a jaw: Edit jaw... moves that jaw alone "
+    "vise... moves it along the setup's X, Y and Z, or sets how far the stock sticks out past the jaws on either "
+    "side (the vise moved to give it), and changes its size. On a jaw: Edit jaw... moves that jaw alone "
     "(its body and parallel go with it) and changes its parallel.\n\nFor now the fixture is only drawn: Simulate, "
     "Verify and the NC program do not check the tool against it yet."
 )
@@ -98,8 +98,7 @@ def _box(coin, bounds, color):
         edges.addChild(child)
     sep.addChild(edges)
     material = coin.SoMaterial()
-    material.diffuseColor.setValue(*color)
-    material.transparency.setValue(TRANSPARENCY)
+    material.diffuseColor.setValue(*color)  # opaque: Coin sorts see-through boxes badly, a part below showed on top
     sep.addChild(material)
     sep.addChild(cube)
     return sep
@@ -340,7 +339,17 @@ class ViseDialog(_Dialog):
         box.addLayout(form)
         form.addRow(tr("Setup") + ":", QtWidgets.QLabel(job.Label))
         form.addRow(tr("Vise") + ":", QtWidgets.QLabel(tr(model.vise_name(fixture, index))))
+        self.job, self.fixture, self.index = job, fixture, index
         self.shift = _shift_fields(form, vise.shift, "AvangardeCamViseShift", tr("How far the whole vise is moved along the setup's {} axis; minus: the other way"))  # fmt: skip
+        axis = "X" if fixture.along == model.ALONG_Y else "Y"
+        self.out = []
+        for side, sign in ((-1, "−"), (1, "+")):
+            field = _length(0.0, -model.MAX_SHIFT_MM, model.MAX_SHIFT_MM, "AvangardeCamViseOut" + ("Minus" if side < 0 else "Plus"))  # fmt: skip
+            field.setToolTip(tr("How far the stock sticks out past the jaws on the {} side; minus: the jaws reach past the stock. Typing it moves the vise along the jaws").format(axis + sign))  # fmt: skip
+            form.addRow(tr("Stock out at {}").format(axis + sign) + ":", field)
+            self.out.append(field)
+        self._along_field = self.shift[0 if fixture.along == model.ALONG_Y else 1]
+        self._syncing = False
         self.width_box = _length(vise.jaw_width_mm, 0.0, model.MAX_MM, "AvangardeCamViseJawWidth")
         self.height_box = _length(vise.jaw_height_mm, 0.0, model.MAX_MM, "AvangardeCamViseJawHeight")
         self.thickness_box = _length(vise.jaw_thickness_mm, 0.0, model.MAX_MM, "AvangardeCamViseJawThickness")
@@ -352,6 +361,11 @@ class ViseDialog(_Dialog):
         self.message = _message()
         box.addWidget(self.message)
         box.addWidget(_buttons(self, tr("Change vise")))
+        self._show_out()  # once the size fields are there
+        for field in self.shift + [self.width_box]:
+            field.valueChanged.connect(lambda *_args: self._show_out())
+        for side, field in zip((-1, 1), self.out):
+            field.valueChanged.connect(lambda *_args, side=side, field=field: self._out_typed(side, field))
         self.setMinimumWidth(420)
         window_fit.fit_contents(self)
 
@@ -361,6 +375,49 @@ class ViseDialog(_Dialog):
             _value(self.width_box), _value(self.height_box), _value(self.thickness_box), _value(self.body_box),
             x, y, z, jaws=self.vise.jaws,
         )  # fmt: skip
+
+    def _trial(self):
+        """The fixture with this vise as typed, and the stock, or None."""
+        from avangardecam.engine import freecad_cam as cam
+
+        if self.job.Stock is None:
+            return None
+        try:
+            return self.fixture.with_vise(self.index, self.made()), cam.stock_bounds(self.job)
+        except Exception:
+            return None
+
+    def _show_out(self, *_args, keep=None):
+        """The stock's overhang past the jaws, as the vise is moved now (not
+        in the field keep, being typed in)."""
+        if self._syncing:
+            return
+        trial = self._trial()
+        if trial is None:
+            return
+        self._syncing = True
+        try:
+            for field, value in zip(self.out, model.overhang(trial[0], self.index, trial[1])):
+                if field is not keep:
+                    field.setProperty("rawValue", round(value, 4))
+        finally:
+            self._syncing = False
+
+    def _out_typed(self, side, field):
+        """An overhang typed: the vise moved along the jaws to give it."""
+        if self._syncing:
+            return
+        trial = self._trial()
+        if trial is None:
+            return
+        fixture, stock = trial
+        value = model.shift_for_overhang(fixture, self.index, stock, side, _value(field))
+        self._syncing = True
+        try:
+            self._along_field.setProperty("rawValue", round(value, 4))
+        finally:
+            self._syncing = False
+        self._show_out(keep=field)
 
 
 class JawDialog(_Dialog):
@@ -574,6 +631,12 @@ def view(job, vise, jaw):
         result = details.DetailsView(tr(model.vise_name(fixture, vise)), note)
         result.add_row(tr("Jaws"), "{} × {}".format(details.mm(v.jaw_width_mm), details.mm(v.jaw_height_mm)))
         result.add_row(tr("Moved"), _shift_text(v.shift))
+        if job.Stock is not None:
+            from avangardecam.engine import freecad_cam as cam
+
+            axis = "X" if fixture.along == model.ALONG_Y else "Y"
+            neg, pos = model.overhang(fixture, vise, cam.stock_bounds(job))
+            result.add_row(tr("Stock out"), "{}− {}   {}+ {}".format(axis, details.mm(neg), axis, details.mm(pos)))
         for j in (model.FIXED, model.MOVING):
             result.add_row(tr(model.jaw_name(j)), parallel_text(v.jaws[j].parallel))
         result.add_button(tr("Edit vise..."), lambda: edit_vise(job, vise), "AvangardeCamEditViseButton")

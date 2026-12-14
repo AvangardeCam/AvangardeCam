@@ -77,6 +77,23 @@ class TestFixturesModel(unittest.TestCase):
         self.assertEqual(found[(0, 0, "jaw")], Bounds(-19.5, 50.0, -39.0, 105.5, 64.0, 1.0))
         self.assertEqual(found[(0, None, "bed")], Bounds(-24.0, -56.0, -61.0, 110.0, 101.0, -49.0))
 
+    def test_overhang(self):
+        """The bar sticks out 9 mm past the jaws at X-: the vise moved along the jaws."""
+        one = fixtures.vises(1)
+        self.assertEqual(fixtures.overhang(one, 0, BAR), (-22.5, -22.5))
+        shift = fixtures.shift_for_overhang(one, 0, BAR, -1, 9.0)
+        self.assertEqual(shift, 31.5)
+        moved = one.with_vise(0, fixtures.with_shift_along(one, one.vises[0], shift))
+        self.assertEqual(fixtures.overhang(moved, 0, BAR), (9.0, -54.0))
+        jaw = parts(moved)[(0, 0, "jaw")]
+        self.assertEqual(jaw.x_min, 9.0)
+        # at X+, jaws across X: the shift is along Y
+        turned = replace(one, along=fixtures.ALONG_X)
+        shift = fixtures.shift_for_overhang(turned, 0, BAR, 1, 5.0)
+        moved = turned.with_vise(0, fixtures.with_shift_along(turned, turned.vises[0], shift))
+        self.assertEqual(moved.vises[0].shift_y_mm, shift)
+        self.assertAlmostEqual(fixtures.overhang(moved, 0, BAR)[1], 5.0)
+
     def test_no_parallels_and_no_grip(self):
         bare = fixtures.vises(1, (None, None))
         self.assertEqual(fixtures.seat_z(bare.vises[0], BAR), -12.0)

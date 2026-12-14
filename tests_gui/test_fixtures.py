@@ -6,7 +6,7 @@
 # how much of the stock each jaw holds. A right click on the moving jaw:
 # Edit jaw... (a parallel 0 thick refused in the red line), parallel 10 x 18
 # and moved Z -2: only that jaw changes, one undo step (undo, redo). A right
-# click on the vise: Edit vise... moves it X +5. On the fixture: Edit
+# click on the vise: Edit vise...: the stock 9 out at X- typed moves it X +50.5. On the fixture: Edit
 # fixture... to two vises (18 boxes, Vise 1 and Vise 2 listed); Delete takes
 # it away, undo brings it back.
 #
@@ -250,14 +250,20 @@ def step5():
 
 
 def move_vise(d):
-    d.shift[0].setProperty("rawValue", 5.0)
+    outs = [f.property("rawValue") for f in d.out]
+    check(all(abs(v + 41.5) < 1e-6 for v in outs), "Stock out: the jaws 41.5 past the stock 42 long on each side: {}".format(outs))  # fmt: skip
+    d.out[0].setProperty("rawValue", 9.0)  # the stock 9 mm out at X-
+    check(abs(d.shift[0].property("rawValue") - 50.5) < 1e-6, "typed: the vise moved X +50.5: {}".format(d.shift[0].property("rawValue")))  # fmt: skip
+    check(abs(d.out[1].property("rawValue") + 92.0) < 1e-6, "the other side follows: {}".format(d.out[1].property("rawValue")))
+    shot("fixtures_05_vise_out")
     ok_button(d).click()
 
 
 @safe
 def step6():
     vise = engine().fixture_of(job()).vises[0]
-    check(vise.shift_x_mm == 5.0 and vise.jaws[1].shift_z_mm == -2.0, "the vise moved, its jaws kept")
+    check(abs(vise.shift_x_mm - 50.5) < 1e-6 and vise.jaws[1].shift_z_mm == -2.0, "the vise moved, its jaws kept")
+    check(rows().get("Stock out") == "X− 9.00 mm   X+ -92.00 mm", "the vise's details: {}".format(rows().get("Stock out")))
     menu = right_click(item("fixture", job().Name))
     check(menu_action(menu, "AvangardeCamDeleteFixture") is not None, "the fixture's menu has Delete")
     action = menu_action(menu, "AvangardeCamEditFixture")
@@ -276,13 +282,13 @@ def two_vises(d):
 @safe
 def step7():
     fixture = engine().fixture_of(job())
-    check(len(fixture.vises) == 2 and fixture.vises[0].shift_x_mm == 5.0, "two vises, the first kept where it was moved")
+    check(len(fixture.vises) == 2 and abs(fixture.vises[0].shift_x_mm - 50.5) < 1e-6, "two vises, the first kept where it was moved")
     check(drawn() == 18, "two vises drawn: {}".format(drawn()))
     found = item("fixture", job().Name)
     names = [found.child(i).text(0) for i in range(found.childCount())] if found is not None else []
     check(found is not None and found.text(0) == "Two vises" and names == ["Vise 1", "Vise 2"], "the list: {}".format(names))
     FreeCADGui.ActiveDocument.ActiveView.fitAll()
-    shot("fixtures_05_two_vises")
+    shot("fixtures_06_two_vises")
     menu = right_click(found)
     action = menu_action(menu, "AvangardeCamDeleteFixture")
     menu.close()

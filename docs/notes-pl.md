@@ -2195,3 +2195,10 @@ Test: `test_layout.py` (żaden przycisk węższy niż jego podpis przy 1920 px).
 - Pułapki: pola okna `self.width`/`self.height` zasłaniały metody QWidget (`window_fit` → TypeError):
   pola mają przyrostek `_box`. QComboBox.findData nie znajduje krotek Pythona: dane listwy to tekst
   "10x28".
+- User (zrzut z zakreśleniem): przy przezroczystości 0.1 Coin źle sortował pudełka i listwa spod
+  spodu „przenikała” na wierzch → bryły imadła rysowane nieprzezroczyście.
+- Przestawienie detalu względem imadła (np. wystaje z jednej strony): Edit vise... ma pola „Stock out at
+  X−/X+” (dla szczęk w poprzek X: Y−/Y+); wpisanie wysunięcia przesuwa imadło wzdłuż szczęk
+  (`model.fixtures.overhang`, `shift_for_overhang`), szczegóły imadła je pokazują. Na początek jeden
+  detal (user: kilka detali naraz później).
+
