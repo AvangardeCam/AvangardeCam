@@ -11,6 +11,8 @@ import tempfile
 import time
 import traceback
 
+import numpy as np
+
 import FreeCAD
 import FreeCADGui
 import avangardecam
@@ -154,6 +156,12 @@ def step3():
     when_done(step4)
 
 
+def window_edges_html(breaks):
+    from avangardecam.ui import edge_breaks
+
+    return edge_breaks.verify_html(breaks)
+
+
 @safe
 def step4():
     window = ui().verify_window()
@@ -167,6 +175,19 @@ def step4():
         check("too deep" in text.lower(), "the report says about too deep")
         check("rapid move" in text.lower(), "the report says about rapid moves")
         check("Threads without" not in text and "Every thread" not in text, "no threads: nothing about their holes")
+        # deburring (model.edge_breaks): the edges the contour cuts, left sharp
+        log("  edges", [(b.edge, b.status, round(b.depth_mm, 3), round(b.made_mm, 1)) for b in result.breaks])
+        check(not [b for b in result.breaks if b.status != "sharp"], "2 mm too deep is no broken edge")
+        from avangardecam.model import edge_breaks
+
+        sharp = edge_breaks.Break("Edge9", edge_breaks.SHARP, 40.0, (1.0, 2.0, 3.0), 0.0, 0.0, "", np.zeros((0, 3)), np.zeros(0, bool),
+                                  made_mm=10.0)  # fmt: skip
+        broken = sharp._replace(edge="Edge7", status=edge_breaks.BROKEN, depth_mm=0.141, broken=1.0, operation="Deburr")
+        later_one = sharp._replace(edge="Edge5", later="Setup 2: Deburr")
+        page = window_edges_html((sharp, later_one, broken))
+        check("Sharp edges: deburr by hand" in page and "cut over 10.0 mm of its 40.0 mm" in page, "the report lists the sharp edges")
+        check("broken in a later setup" in page and "Setup 2: Deburr" in page, "and those a later setup breaks")
+        check("Edge7" in page and "0.14 mm" in page, "and the broken ones")
         # threads, one without its hole (model.verify checks them, tests/test_verify.py)
         from avangardecam.model.verify import HoleCheck
 

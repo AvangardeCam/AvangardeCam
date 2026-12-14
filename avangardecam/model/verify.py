@@ -127,6 +127,7 @@ class Result(NamedTuple):
     tolerance_mm: float
     notes: tuple
     holes: tuple = ()  # HoleCheck, each hole of the thread millings
+    breaks: tuple = ()  # model.edge_breaks.Break, the edges the program came to
 
 
 # -- tools ---------------------------------------------------------------------
@@ -332,11 +333,12 @@ def _holes_red(colors, vertices, planned, holes, cell):
 
 
 def verify(stock, vertices, triangles, planned, resolution=stocklab.DEFAULT_RESOLUTION,
-           tolerance=TOLERANCE_MM, progress=None, start=None):  # fmt: skip
+           tolerance=TOLERANCE_MM, progress=None, start=None, edges=()):  # fmt: skip
     """Cut the planned operations out of the stock (model.stock.Bounds;
     start: the material in it, a model.start_stock.Mesh, None: all of it)
     and check them against the part (closed mesh of triangles), all in the
-    setup's coordinates. progress(text) is told each step."""
+    setup's coordinates. progress(text) is told each step. edges: the
+    part's sharp edges (model.edge_breaks.Edge), to find which are broken."""
 
     def say(text):
         if progress is not None:
@@ -357,6 +359,13 @@ def verify(stock, vertices, triangles, planned, resolution=stocklab.DEFAULT_RESO
     checked = [p for p in planned if p.kind not in NOT_CHECKED]
     # the part's points half as dense as the stock's cells (stocklab's default)
     g = stock_verify.gouges(part, [p.operation for p in checked], tolerance, max(resolution // 2, 1))
+    breaks = ()
+    if len(edges):
+        from avangardecam.model import edge_breaks
+
+        say("Checking the edges")
+        breaks = edge_breaks.check(edges, [p.label for p in checked], [p.operation for p in checked])
+        g = edge_breaks.not_gouges(g, breaks)
     deep = g.too_deep()
     gouges = []
     for index, p in enumerate(checked):
@@ -371,7 +380,7 @@ def verify(stock, vertices, triangles, planned, resolution=stocklab.DEFAULT_RESO
     notes = ["{}: {}".format(p.label, n) for p in planned for n in p.notes]
     return Result(
         left.mesh.vertices, left.mesh.triangles, colors, tuple(collisions), tuple(gouges),
-        float(block.spacing.min()), tolerance, tuple(notes), tuple(holes),
+        float(block.spacing.min()), tolerance, tuple(notes), tuple(holes), tuple(breaks),
     )  # fmt: skip
 
 

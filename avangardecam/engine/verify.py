@@ -82,9 +82,10 @@ def prepare(job, post=None):
     return Prepared(job.Label, setup.stock, vertices, triangles, planned, op_zero.start_mesh(job))
 
 
-def run(prepared, resolution=model_verify.stocklab.DEFAULT_RESOLUTION, progress=None):
-    """Cut and check (model.verify.verify); needs no FreeCAD, may run in another thread."""
+def run(prepared, resolution=model_verify.stocklab.DEFAULT_RESOLUTION, progress=None, edges=()):
+    """Cut and check (model.verify.verify); needs no FreeCAD, may run in
+    another thread. edges: the part's sharp edges (engine.edge_breaks)."""
     return model_verify.verify(
         prepared.stock, prepared.vertices, prepared.triangles, prepared.planned, resolution, progress=progress,
-        start=prepared.start,
+        start=prepared.start, edges=edges,
     )

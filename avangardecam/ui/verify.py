@@ -47,6 +47,8 @@ _LEGEND = (
     (stock_verify.GRAY, QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "the part")),
     (stock_verify.BLUE, QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "material left")),
     (stock_verify.RED, QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "too deep, thread without its hole")),
+    ((0.1, 0.65, 0.2), QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "edge broken")),
+    ((1.0, 0.5, 0.0), QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "sharp edge")),
 )
 
 _window = None
@@ -113,6 +115,11 @@ def _node(result, place=None):
     faces.coordIndex.setValues(0, len(index), index)
     for child in (hints, binding, material, points, faces):
         node.addChild(child)
+    from avangardecam.ui import edge_breaks
+
+    edges = edge_breaks.lines(getattr(result, "breaks", ()))
+    if edges is not None:
+        node.addChild(edges)
     return node
 
 
@@ -260,6 +267,9 @@ class VerifyWindow(QtWidgets.QDialog):
             from avangardecam.ui import fixture_crashes
 
             obstacles = fixture_crashes.verify_obstacles(self.job)  # the vises, the table
+            from avangardecam.ui import edge_breaks
+
+            edges, later = edge_breaks.verify_edges(self.job, postprocessors.last())  # to find the deburring
         except Exception as exc:  # ProjectError and what FreeCAD raises, shown in the window
             state.update(done=True, error=exc)
             self._poll()
@@ -267,7 +277,8 @@ class VerifyWindow(QtWidgets.QDialog):
 
         def work():
             try:
-                state["result"] = engine_verify.run(prepared, cells, progress=lambda text: state.update(step=text))
+                result = engine_verify.run(prepared, cells, progress=lambda text: state.update(step=text), edges=edges)
+                state["result"] = edge_breaks.verify_later(result, later)
                 state["fixture"] = fixture_crashes.verify_check(obstacles, prepared)
             except Exception as exc:  # shown in the window, the thread must not die silently
                 state["error"] = exc
@@ -292,9 +303,11 @@ class VerifyWindow(QtWidgets.QDialog):
             return
         self.result = state["result"]
         self.step.setText(tr("Done"))
-        from avangardecam.ui import fixture_crashes
+        from avangardecam.ui import edge_breaks, fixture_crashes
 
-        self.report.setHtml(fixture_crashes.verify_html(state.get("fixture")) + report_html(self.result))
+        self.report.setHtml(
+            fixture_crashes.verify_html(state.get("fixture")) + report_html(self.result) + edge_breaks.verify_html(self.result.breaks)
+        )
         self.export_button.setEnabled(True)
         show(self.job, self.result)
 

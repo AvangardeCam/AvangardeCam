@@ -373,7 +373,7 @@ Symulacja Setup 2 zaczyna od materiału, który został po Setup 1:
 | Przycisk | Co robi |
 | --- | --- |
 | **Simulate** | Odtwarzanie programu jak na maszynie (rozdział 6). |
-| **Verify** | Program aktywnego Setupu wycięty ze stocku. Na czerwono: za głęboko w detal. Na niebiesko: zostawiony materiał. Pokazuje też szybkie ruchy w materiale. |
+| **Verify** | Program aktywnego Setupu wycięty ze stocku. Na czerwono: za głęboko w detal. Na niebiesko: zostawiony materiał. Pokazuje też szybkie ruchy w materiale. Pokazuje też gratowanie. Na zielono: ostre krawędzie detalu złamane przez program (gratownik, faza, zaokrąglenie R0,2 na narożu konturu). Na pomarańczowo: krawędzie przecięte i zostawione ostre, do ręcznego gratowania. Złamanie do 0,5 mm nie jest liczone jako za głęboko. |
 | **Cycle time** | Czas każdej operacji i Setupu w tabeli, liczony z dynamiki maszyny. |
 | **FreeCAD sim** | Symulator FreeCADa: operacje aktywnego Setupu obrabiają jego stock. |
 | **Export NC** | Program Heidenhain (`.H`), każdy Setup na własnym presecie. Maszynę wybierasz jako typ pliku w oknie eksportu. |

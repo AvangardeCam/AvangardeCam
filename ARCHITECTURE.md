@@ -179,6 +179,15 @@ from programming the paths: see [docs/machine-plan-pl.md](docs/machine-plan-pl.m
   cones, what a cone takes off a ray worked out exactly; the same cut as `cut.py` makes where
   both can).
 - `model/crashes.py`: rapid moves into material, holder and neck collisions.
+- `model/engine/ui edge_breaks.py`: deburring in Verify. The part's convex sharp edges (two faces
+  of a solid, normals 30° or more apart) are checked with Verify's exact depths at points 0.5 mm
+  along them: broken where a tool went 0.03 mm or more into the edge (a 0.2 x 45° chamfer: 0.14,
+  a contour rounded R0.2 at a corner: 0.08), sharp where a tool cut a face of it (0.05 mm outside
+  the face swept) without breaking it, not reported where no tool came. A sharp edge that a later
+  setup breaks is reported as such (the same edge by its name). Points too deep within 0.5 mm of a
+  broken edge, by no more than that, are its break, not too deep; an edge cut deeper than 0.5 mm
+  anywhere is left to the check for too deep. The report lists the sharp edges (deburr by hand)
+  and the broken ones; the stock left shows them green and orange.
 - `model/cycle_time.py`: cycle time from the machine's dynamics.
 
 ## Kiosk and expert mode
