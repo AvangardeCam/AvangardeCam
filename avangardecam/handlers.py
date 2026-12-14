@@ -339,9 +339,9 @@ def custom_stock(path=None, middle=None):
     return ui_custom_stock.ask(job, path, middle)
 
 
-def fixture(vise=None):
-    """Others > Fixture: a vise for the active setup (ui.fixtures), the first
-    setup made if there is none yet; vise given: no window (tests)."""
+def fixture(made=None):
+    """Others > Fixture: one vise or two for the active setup (ui.fixtures),
+    the first setup made if there is none yet; made given: no window (tests)."""
     from avangardecam.ui import fixtures
     from avangardecam.ui import scene
 
@@ -350,7 +350,7 @@ def fixture(vise=None):
     job = scene.active_setup(doc) if doc is not None else None
     if job is None or job.Stock is None:
         return False
-    return fixtures.ask(job, vise)
+    return fixtures.ask(job, made)
 
 
 def next_setup():

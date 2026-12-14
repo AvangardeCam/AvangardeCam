@@ -394,7 +394,7 @@ TABS = (
                         _t("Fixture"),
                         "AvangardeCam_Fixture",
                         LARGE,
-                        _t("A vise for the active setup, with one jaw or two and the parallels you put in; drawn around the stock. A right click on it or on a jaw in the list edits it"),  # fmt: skip
+                        _t("One vise or two for the active setup, with the parallels you put in; drawn around the stock. A right click on the fixture, a vise or a jaw in the list edits it"),  # fmt: skip
                         "fixture",
                     ),
                 ),

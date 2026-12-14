@@ -137,15 +137,17 @@ an edited one (`freecad_cam.replace_tool`). The window is `ui/tool_editor.py`, o
 
 ### Fixtures (experimental)
 
-Others > Fixture gives the active setup a vise (`model/engine/ui fixtures.py`): one jaw or two,
-across Y or X, each jaw with a parallel stuck to its inside. The vise is saved as text on the
-setup's Job (`AvangardeFixture`), so it has no document objects of its own, goes with the setup
-and is undone with it. It is laid out anew around the stock as it is (`model.fixtures.blocks`:
-the jaws at the stock's sides, the stock on the highest parallel, all on the vise's bed), so other
-allowances or a moved zero point keep it at the stock. `ui/fixtures.draw` draws it in the setup's
-node (unpickable boxes), the project list shows it under the setup; a right click edits the vise
-or one jaw (moved along the setup's axes with its parallel, its size, its parallel). For now it is
-only drawn: Simulate, Verify and the program do not check the tool against it
+Others > Fixture gives the active setup one vise or two side by side (`model/engine/ui
+fixtures.py`). Each vise is a schematic of a standard machine vise (bed, two rails, a body behind
+each jaw, jaws 125 × 40, parallels 125 long from a standard set of 24, or of any size), across Y or
+X. The fixture is saved as text on the setup's Job (`AvangardeFixture`), so it has no document
+objects of its own, goes with the setup and is undone with it. It is laid out anew around the stock
+as it is (`model.fixtures.blocks`: the jaws at the stock's sides, the stock on the vise's highest
+parallel, two vises holding a long stock near its ends), so other allowances or a moved zero point
+keep it at the stock. `ui/fixtures.draw` draws it in the setup's node (unpickable boxes); the project
+list shows Fixture > Vise > Fixed jaw, Moving jaw under the setup, and a right click edits the
+fixture, one vise (moved, its size) or one jaw (moved with its body and parallel, its parallel).
+For now it is only drawn: Simulate, Verify and the program do not check the tool against it
 (`engine.fixtures.shapes` gives the solids for that).
 
 ## Simulation and checking

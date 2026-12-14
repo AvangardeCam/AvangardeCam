@@ -2174,20 +2174,24 @@ Test: `test_layout.py` (żaden przycisk węższy niż jego podpis przy 1920 px).
   albo „-” zaznacza się po kliknięciu (wcześniej nie dało się nic wpisać). Test
   `tests_gui/test_number_entry.py`; ten sam test bez poprawki: 18 FAIL.
 
-## Mocowania: imadło i listwy (2026-12-14, experimental)
+## Mocowania: imadła i listwy (2026-12-14, experimental)
 
-- Prośba usera: zakładka Others z Fixture; układ jedna szczęka / dwie szczęki; w oknie wybór
-  listew (przylepionych do szczęki); po dodaniu imadło widać w 3D; prawy klik na jego opis w
-  liście po lewej → edycja, każda szczęka osobno (przesunięcie, wysokość listwy).
-- Zapis jako tekst JSON na Jobie (`AvangardeFixture`), bez własnych obiektów w dokumencie: imadło
-  idzie z setupem, cofa się razem z nim i nie miesza się z modelami (`cam.models`, wybieranie).
-  Rysowane w węźle setupu jak blok stocka (`op_zero.show_block`), nieklikalne.
-- Układ liczony od stocka przy każdym rysowaniu: szczęki przy bokach stocka, stock na najwyższej
-  listwie, wszystko na wspólnym łożu imadła (niższa listwa zostawia szczelinę). Przesunięcie
-  szczęki liczone od tego miejsca, w osiach setupu; listwa idzie razem ze szczęką.
-- Na razie tylko widok: Play/Verify/program nie sprawdzają kolizji z imadłem
-  (`engine.fixtures.shapes` daje bryły na później). Wymiary domyślne umowne (szczęka 150×50×20,
-  listwa 8×40).
-- Pułapka: pola okna nazwane `self.width`/`self.height` zasłaniały metody QWidget
-  (`window_fit` wołał `window.width()` → TypeError w eventFilter). Pola mają przyrostek `_box`.
-
+- Prośba usera: zakładka Others z Fixture; układ z jednym albo dwoma imadłami (imadło zawsze ma
+  dwie szczęki); w oknie wybór listew (przylepionych do szczęki); po dodaniu widać je w 3D; prawy klik
+  na opis w liście po lewej → edycja, każda szczęka osobno (przesunięcie, listwa i jej wysokość).
+- Pierwsza wersja („imadło z jedną szczęką / dwiema”) była nieporozumieniem: imadła bez szczęki nie da
+  się zamknąć. Wygląd jak imadło z przykładów syntetycznych: łoże 134 × 152 × 12 (pod prowadnicami),
+  dwie prowadnice 39 × 10 przy końcach szczęk, korpus 29 za każdą szczęką (o 4 niższy), szczęki
+  125 × 40 × 14, listwy długości 125 z kompletu 24 przekrojów (8/10/12/14 × 6 wysokości). User:
+  szczęki i listwy to standard, mogą być w publicznym repo.
+- Zapis jako tekst JSON na Jobie (`AvangardeFixture`, kind "vises"), bez własnych obiektów w
+  dokumencie: idzie z setupem, cofa się razem z nim i nie miesza się z modelami. Rysowane w węźle
+  setupu jak blok stocka (`op_zero.show_block`), nieklikalne.
+- Układ liczony od stocka przy każdym rysowaniu: szczęki przy bokach stocka, stock na najwyższej listwie
+  imadła, wszystko na wspólnym siedzisku (niższa listwa zostawia szczelinę). Dwa imadła trzymają długi
+  stock przy końcach; przy krótkim łoża nie nachodzą (odstęp 10). Przesunięcie imadła i szczęki w osiach
+  setupu; korpus i listwa jadą ze szczęką, prowadnice i łoże sięgają za oba korpusy.
+- Na razie tylko widok: Play/Verify/program nie sprawdzają kolizji (`engine.fixtures.shapes` na później).
+- Pułapki: pola okna `self.width`/`self.height` zasłaniały metody QWidget (`window_fit` → TypeError):
+  pola mają przyrostek `_box`. QComboBox.findData nie znajduje krotek Pythona: dane listwy to tekst
+  "10x28".

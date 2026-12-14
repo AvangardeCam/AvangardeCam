@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # AvangardeCam - a clear CAD/CAM interface that drives FreeCAD.
-"""Fixtures of a setup (Others > Fixture, user 2026-12-14): to begin with a
-machine vise with one jaw or two, and a parallel stuck to the inside of
-each jaw.
+"""Fixtures of a setup (Others > Fixture, user 2026-12-14): one machine
+vise or two side by side, each with its two jaws and a parallel stuck to
+the inside of each jaw.
 
-The vise is laid around the setup's stock: the jaws stand at its sides
-across the clamping axis (Y, or X when the part lies the other way), the
-parallels under it. The stock rests on the highest parallel; every
-parallel and jaw stands on the vise's bed under it, so a lower parallel
-leaves a gap. Each jaw can be moved along the setup's axes on its own (its
-parallel goes with it) and has its own size and parallel.
+A vise is drawn as a schematic of a standard machine vise: a bed, two
+rails, a body behind each jaw, the jaws (125 x 40 mm by default) and
+parallels 125 mm long from a standard set (PARALLEL_SET). It is laid
+around the setup's stock: the jaws at the stock's sides across the
+clamping axis (Y, or X when the vise is turned), the stock on the highest
+parallel of the vise, every parallel and jaw on the vise's seat, so a
+lower parallel leaves a gap. Two vises stand side by side along the jaws,
+holding a long stock near its ends. A vise can be moved along the setup's
+axes, each jaw on its own (its body and parallel go with it).
 
 Plain Python, no FreeCAD: boxes are model.stock.Bounds in the setup's
 coordinates (the stock's, as freecad_cam.stock_bounds gives them).
@@ -23,47 +26,72 @@ from avangardecam.model.stock import Bounds
 
 MAX_MM = 2000.0  # a jaw, a parallel
 MAX_SHIFT_MM = 2000.0
+KIND = "vises"
 
-VISE = "vise"
-ALONG_Y = "Y"  # jaws across Y (the part clamped at its Y sides)
+ALONG_Y = "Y"  # jaws across Y: the stock held at its Y sides
 ALONG_X = "X"
 FIXED, MOVING = 0, 1  # the jaw at the back (Y+ or X+), the one in front
+
+# a standard set of precision parallels: thickness -> heights (mm)
+PARALLEL_SET = {
+    8.0: (11.0, 16.0, 21.0, 26.0, 31.0, 36.0),
+    10.0: (13.0, 18.0, 23.0, 28.0, 33.0, 38.0),
+    12.0: (15.0, 20.0, 25.0, 30.0, 35.0, 40.0),
+    14.0: (17.0, 22.0, 27.0, 32.0, 37.0, 42.0),
+}
+
+# the schematic parts of a vise, besides its jaws (mm)
+RAIL_WIDTH_MM = 39.0  # along the jaw, at both ends of the jaw
+RAIL_HEIGHT_MM = 10.0
+RAIL_BEYOND_MM = 5.0  # past the bodies' backs
+BED_HEIGHT_MM = 12.0
+BED_BEYOND_X_MM = 4.5  # past the jaw's ends
+BED_BEYOND_Y_MM = 8.0  # past the bodies' backs
+BODY_LOWER_MM = 4.0  # a body is this much lower than its jaw
+VISE_GAP_MM = 10.0  # between the beds of two vises with a short stock
 
 
 class FixtureError(ValueError):
     """A fixture the program cannot lay out; the message is for the user."""
 
 
+def _check(name, value, maximum=MAX_MM):
+    if not 0.0 < value <= maximum:
+        raise FixtureError("The {} must be more than 0 and at most {:g} mm.".format(name, maximum))
+
+
+def _check_shift(shift):
+    if any(abs(v) > MAX_SHIFT_MM for v in shift):
+        raise FixtureError("A vise or a jaw moves at most {:g} mm.".format(MAX_SHIFT_MM))
+
+
 @dataclass(frozen=True)
 class Parallel:
-    """A parallel stuck to the inside of a jaw: as long as the jaw is wide."""
+    """A parallel stuck to the inside of a jaw, in the middle of it."""
 
-    thickness_mm: float = 8.0  # across the jaw
-    height_mm: float = 40.0
+    thickness_mm: float = 10.0  # across the jaw
+    height_mm: float = 28.0
+    length_mm: float = 125.0  # along the jaw
 
     def validate(self):
-        for name, value in (("thickness", self.thickness_mm), ("height", self.height_mm)):
-            if not 0.0 < value <= MAX_MM:
-                raise FixtureError("The parallel's {} must be more than 0 and at most {:g} mm.".format(name, MAX_MM))
+        _check("parallel's thickness", self.thickness_mm)
+        _check("parallel's height", self.height_mm)
+        _check("parallel's length", self.length_mm)
+
+    @property
+    def standard(self):
+        return self.height_mm in PARALLEL_SET.get(self.thickness_mm, ())
 
 
 @dataclass(frozen=True)
 class Jaw:
-    width_mm: float = 150.0  # along the jaw
-    height_mm: float = 50.0
-    thickness_mm: float = 20.0  # across the jaw
-    shift_x_mm: float = 0.0  # moved along the setup's axes, from where it clamps the stock
+    shift_x_mm: float = 0.0  # moved along the setup's axes, from where it holds the stock
     shift_y_mm: float = 0.0
     shift_z_mm: float = 0.0
     parallel: Optional[Parallel] = field(default_factory=Parallel)
 
     def validate(self):
-        for name, value in (("width", self.width_mm), ("height", self.height_mm), ("thickness", self.thickness_mm)):
-            if not 0.0 < value <= MAX_MM:
-                raise FixtureError("The jaw's {} must be more than 0 and at most {:g} mm.".format(name, MAX_MM))
-        for value in (self.shift_x_mm, self.shift_y_mm, self.shift_z_mm):
-            if abs(value) > MAX_SHIFT_MM:
-                raise FixtureError("A jaw moves at most {:g} mm.".format(MAX_SHIFT_MM))
+        _check_shift(self.shift)
         if self.parallel is not None:
             self.parallel.validate()
 
@@ -74,16 +102,31 @@ class Jaw:
 
 @dataclass(frozen=True)
 class Vise:
-    jaws: tuple = (Jaw(), Jaw())  # FIXED, then MOVING
-    along: str = ALONG_Y
+    jaw_width_mm: float = 125.0  # along the jaw
+    jaw_height_mm: float = 40.0  # from the seat
+    jaw_thickness_mm: float = 14.0  # across the jaw
+    body_thickness_mm: float = 29.0  # behind each jaw
+    shift_x_mm: float = 0.0  # the whole vise moved along the setup's axes
+    shift_y_mm: float = 0.0
+    shift_z_mm: float = 0.0
+    jaws: tuple = (Jaw(), Jaw())  # FIXED, MOVING
 
     def validate(self):
-        if len(self.jaws) not in (1, 2):
-            raise FixtureError("A vise has one jaw or two.")
-        if self.along not in (ALONG_X, ALONG_Y):
-            raise FixtureError("The jaws stand across X or across Y.")
+        _check("jaw's width", self.jaw_width_mm)
+        _check("jaw's height", self.jaw_height_mm)
+        _check("jaw's thickness", self.jaw_thickness_mm)
+        _check("body's thickness", self.body_thickness_mm)
+        if self.jaw_height_mm <= BODY_LOWER_MM:
+            raise FixtureError("The jaw must be higher than {:g} mm.".format(BODY_LOWER_MM))
+        _check_shift(self.shift)
+        if len(self.jaws) != 2:
+            raise FixtureError("A vise has two jaws.")
         for jaw in self.jaws:
             jaw.validate()
+
+    @property
+    def shift(self):
+        return (self.shift_x_mm, self.shift_y_mm, self.shift_z_mm)
 
     def with_jaw(self, index, jaw):
         jaws = list(self.jaws)
@@ -91,47 +134,74 @@ class Vise:
         return replace(self, jaws=tuple(jaws))
 
 
-def one_jaw(parallel=Parallel()):
-    return Vise((Jaw(parallel=parallel),))
+@dataclass(frozen=True)
+class Fixture:
+    vises: tuple = (Vise(),)  # one or two, side by side along the jaws
+    along: str = ALONG_Y
+
+    def validate(self):
+        if len(self.vises) not in (1, 2):
+            raise FixtureError("A fixture has one vise or two.")
+        if self.along not in (ALONG_X, ALONG_Y):
+            raise FixtureError("The jaws stand across X or across Y.")
+        for vise in self.vises:
+            vise.validate()
+
+    def with_vise(self, index, vise):
+        vises = list(self.vises)
+        vises[index] = vise
+        return replace(self, vises=tuple(vises))
+
+    def with_jaw(self, vise, index, jaw):
+        return self.with_vise(vise, self.vises[vise].with_jaw(index, jaw))
 
 
-def two_jaws(parallel=Parallel()):
-    return Vise((Jaw(parallel=parallel), Jaw(parallel=parallel)))
+def vises(count, parallels=(Parallel(), Parallel()), vise=Vise()):
+    """A fixture of count vises alike, the jaws with these parallels (FIXED, MOVING; None: no parallel)."""
+    jaws = tuple(Jaw(parallel=p) for p in parallels)
+    return Fixture(tuple(replace(vise, jaws=jaws) for _ in range(count)))
 
 
-def jaw_name(vise, index):
-    """What the user calls a jaw."""
-    if len(vise.jaws) == 1:
-        return "Jaw"
+def fixture_name(fixture):
+    return "One vise" if len(fixture.vises) == 1 else "Two vises"
+
+
+def vise_name(fixture, index):
+    return "Vise" if len(fixture.vises) == 1 else "Vise {}".format(index + 1)
+
+
+def jaw_name(index):
     return "Fixed jaw" if index == FIXED else "Moving jaw"
-
-
-def vise_name(vise):
-    return "Vise, one jaw" if len(vise.jaws) == 1 else "Vise, two jaws"
 
 
 # -- saving --------------------------------------------------------------------------
 
 
-def to_text(vise):
-    data = {"kind": VISE, "along": vise.along, "jaws": [asdict(jaw) for jaw in vise.jaws]}
+def to_text(fixture):
+    data = {"kind": KIND, "along": fixture.along, "vises": [asdict(v) for v in fixture.vises]}
     return json.dumps(data, sort_keys=True)
 
 
+def _jaw(item):
+    item = dict(item)
+    parallel = item.pop("parallel", None)
+    return Jaw(parallel=Parallel(**parallel) if parallel else None, **item)
+
+
 def from_text(text):
-    """The vise saved by to_text, or None for no fixture (an empty text)."""
+    """The fixture saved by to_text, or None for none (an empty or unknown text)."""
     if not text:
         return None
     try:
         data = json.loads(text)
-        if data.get("kind") != VISE:
+        if data.get("kind") != KIND:
             return None
-        jaws = []
-        for item in data["jaws"]:
+        found = []
+        for item in data["vises"]:
             item = dict(item)
-            parallel = item.pop("parallel", None)
-            jaws.append(Jaw(parallel=Parallel(**parallel) if parallel else None, **item))
-        return Vise(tuple(jaws), data.get("along", ALONG_Y))
+            jaws = tuple(_jaw(j) for j in item.pop("jaws"))
+            found.append(Vise(jaws=jaws, **item))
+        return Fixture(tuple(found), data.get("along", ALONG_Y))
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -140,20 +210,29 @@ def from_text(text):
 
 
 class Block(NamedTuple):
-    jaw: int  # index of the jaw it belongs to
-    part: str  # "jaw" or "parallel"
+    vise: int  # index of the vise
+    jaw: Optional[int]  # index of the jaw it goes with, None: the vise's bed and rails
+    part: str  # "bed", "rail", "body", "jaw", "parallel"
     bounds: Bounds
 
 
-def bed_z(vise, stock):
-    """Z of the vise's bed: under the stock by the highest parallel."""
+def seat_z(vise, stock):
+    """Z of the vise's seat (where jaws and parallels stand): under the
+    stock by the vise's highest parallel, then moved with the vise."""
     heights = [jaw.parallel.height_mm for jaw in vise.jaws if jaw.parallel is not None]
-    return stock.z_min - (max(heights) if heights else 0.0)
+    return stock.z_min - (max(heights) if heights else 0.0) + vise.shift_z_mm
+
+
+def _frame(fixture, stock):
+    """(middle along the jaws, back face, front face, stock length along the jaws)."""
+    if fixture.along == ALONG_Y:
+        return (stock.x_min + stock.x_max) / 2.0, stock.y_max, stock.y_min, stock.x_max - stock.x_min
+    return (stock.y_min + stock.y_max) / 2.0, stock.x_max, stock.x_min, stock.y_max - stock.y_min
 
 
 def _box(u0, u1, v0, v1, z0, z1, along, shift):
-    """A box from the jaw's coordinates (u along it, v across it) to the
-    setup's, moved by shift."""
+    """A box from the vise's coordinates (u along the jaws, v across them)
+    to the setup's, moved by shift (in the setup's axes)."""
     if along == ALONG_Y:
         x0, x1, y0, y1 = u0, u1, v0, v1
     else:
@@ -162,35 +241,65 @@ def _box(u0, u1, v0, v1, z0, z1, along, shift):
     return Bounds(x0 + dx, y0 + dy, z0 + dz, x1 + dx, y1 + dy, z1 + dz)
 
 
-def blocks(vise, stock):
-    """The vise's boxes around the stock (Bounds in the setup's coordinates):
-    each jaw against its side of the stock, its parallel on the inside."""
-    if vise.along == ALONG_Y:
-        u_mid = (stock.x_min + stock.x_max) / 2.0
-        back, front = stock.y_max, stock.y_min
-    else:
-        u_mid = (stock.y_min + stock.y_max) / 2.0
-        back, front = stock.x_max, stock.x_min
-    bed = bed_z(vise, stock)
+def _across(fixture, shift):
+    """A shift in the setup's axes split into (along the jaws, across them)."""
+    return (shift[0], shift[1]) if fixture.along == ALONG_Y else (shift[1], shift[0])
+
+
+def middles(fixture, stock):
+    """Where the middle of each vise is along the jaws, before it is moved:
+    one vise in the middle of the stock; two holding the stock near its
+    ends, at least far enough apart for their beds not to meet."""
+    mid, _back, _front, length = _frame(fixture, stock)
+    if len(fixture.vises) == 1:
+        return (mid,)
+    widest = max(v.jaw_width_mm for v in fixture.vises)
+    apart = max(length - widest, widest + 2 * BED_BEYOND_X_MM + VISE_GAP_MM) / 2.0
+    return (mid - apart, mid + apart)
+
+
+def blocks(fixture, stock):
+    """The fixture's boxes around the stock (Bounds in the setup's coordinates)."""
+    _mid, back, front, _length = _frame(fixture, stock)
     result = []
-    for index, jaw in enumerate(vise.jaws):
-        u0, u1 = u_mid - jaw.width_mm / 2.0, u_mid + jaw.width_mm / 2.0
-        if index == FIXED:
-            face, out = back, 1.0  # the jaw lies outside the face, beyond it
-        else:
-            face, out = front, -1.0
-        v0, v1 = sorted((face, face + out * jaw.thickness_mm))
-        result.append(Block(index, "jaw", _box(u0, u1, v0, v1, bed, bed + jaw.height_mm, vise.along, jaw.shift)))
-        if jaw.parallel is not None:
-            p = jaw.parallel
-            v0, v1 = sorted((face, face - out * p.thickness_mm))
-            result.append(Block(index, "parallel", _box(u0, u1, v0, v1, bed, bed + p.height_mm, vise.along, jaw.shift)))
+    for index, (vise, middle) in enumerate(zip(fixture.vises, middles(fixture, stock))):
+        seat = seat_z(vise, stock)
+        u0, u1 = middle - vise.jaw_width_mm / 2.0, middle + vise.jaw_width_mm / 2.0
+        backs = []  # the backs of the bodies across the jaws, as their jaws were moved
+        for j, jaw in enumerate(vise.jaws):
+            face, out = (back, 1.0) if j == FIXED else (front, -1.0)  # out: away from the stock
+            # the vise's own Z is in its seat
+            shift = (vise.shift_x_mm + jaw.shift_x_mm, vise.shift_y_mm + jaw.shift_y_mm, jaw.shift_z_mm)
+            jaw_end = face + out * vise.jaw_thickness_mm
+            body_end = jaw_end + out * vise.body_thickness_mm
+            v0, v1 = sorted((face, jaw_end))
+            box = _box(u0, u1, v0, v1, seat, seat + vise.jaw_height_mm, fixture.along, shift)
+            result.append(Block(index, j, "jaw", box))
+            v0, v1 = sorted((jaw_end, body_end))
+            box = _box(u0, u1, v0, v1, seat, seat + vise.jaw_height_mm - BODY_LOWER_MM, fixture.along, shift)
+            result.append(Block(index, j, "body", box))
+            if jaw.parallel is not None:
+                p = jaw.parallel
+                p0, p1 = middle - p.length_mm / 2.0, middle + p.length_mm / 2.0
+                v0, v1 = sorted((face, face - out * p.thickness_mm))
+                box = _box(p0, p1, v0, v1, seat, seat + p.height_mm, fixture.along, shift)
+                result.append(Block(index, j, "parallel", box))
+            backs.append(body_end + _across(fixture, jaw.shift)[1])
+        # the bed and the rails under both bodies, moved with the vise only
+        lo, hi = min(backs), max(backs)
+        shift = (vise.shift_x_mm, vise.shift_y_mm, 0.0)
+        for r0 in (u0, u1 - RAIL_WIDTH_MM):
+            box = _box(r0, r0 + RAIL_WIDTH_MM, lo - RAIL_BEYOND_MM, hi + RAIL_BEYOND_MM, seat - RAIL_HEIGHT_MM, seat, fixture.along, shift)  # fmt: skip
+            result.append(Block(index, None, "rail", box))
+        z0 = seat - RAIL_HEIGHT_MM - BED_HEIGHT_MM
+        box = _box(u0 - BED_BEYOND_X_MM, u1 + BED_BEYOND_X_MM, lo - BED_BEYOND_Y_MM, hi + BED_BEYOND_Y_MM, z0, seat - RAIL_HEIGHT_MM, fixture.along, shift)  # fmt: skip
+        result.append(Block(index, None, "bed", box))
     return result
 
 
-def grip(vise, index, stock):
-    """How high the jaw holds the stock (mm, 0 when it does not reach it)
+def grip(fixture, vise, index, stock):
+    """How high a jaw holds the stock (mm, 0 when it does not reach it)
     and how far the stock's top stands above the jaw (minus: below it)."""
-    jaw = next(b.bounds for b in blocks(vise, stock) if b.jaw == index and b.part == "jaw")
+    jaw = next(b.bounds for b in blocks(fixture, stock) if b.vise == vise and b.jaw == index and b.part == "jaw")
     held = max(0.0, min(jaw.z_max, stock.z_max) - max(jaw.z_min, stock.z_min))
     return held, stock.z_max - jaw.z_max

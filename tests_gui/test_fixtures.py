@@ -1,12 +1,14 @@
 # GUI test: Others > Fixture. The Others tab has Fixture; its window offers
-# a vise with two jaws at first (a group per jaw with its parallel); parallels
-# 8 x 40 give a vise drawn around the stock (4 boxes in the setup's node) and
-# listed under the setup: "Vise, two jaws" with Fixed jaw and Moving jaw, the
-# details say how much of the stock each jaw holds. A right click on the
-# moving jaw: Edit jaw... (a parallel 0 thick refused in the red line), moved
-# Z -2 with a parallel 30 high: only that jaw changes, one undo step (undo,
-# redo). A right click on the vise: Edit vise... to one jaw across X; Delete
-# takes it away (nothing drawn, not in the list), undo brings it back.
+# one vise at first with parallels 10 x 28 from the standard set on both
+# jaws ("Other size" opens the size fields). The vise is drawn around the
+# stock (bed, 2 rails, 2 bodies, 2 jaws, 2 parallels: 9 boxes) and listed
+# under the setup: One vise > Vise > Fixed jaw, Moving jaw; the details say
+# how much of the stock each jaw holds. A right click on the moving jaw:
+# Edit jaw... (a parallel 0 thick refused in the red line), parallel 10 x 18
+# and moved Z -2: only that jaw changes, one undo step (undo, redo). A right
+# click on the vise: Edit vise... moves it X +5. On the fixture: Edit
+# fixture... to two vises (18 boxes, Vise 1 and Vise 2 listed); Delete takes
+# it away, undo brings it back.
 #
 # Run like test_project.py (see README.md), with demo_bridge.step
 # (40 x 20 x 12).
@@ -160,42 +162,45 @@ def step2():
     tabs.setCurrentIndex(texts.index("Others"))
     b = LAYOUT.ribbon.findChild(QtWidgets.QToolButton, "AvangardeCam_others_fixture")
     check(b is not None and b.isVisible(), "Fixture on the Others tab")
-    modal(new_vise, name="AvangardeCamViseDialog")
+    modal(new_fixture, name="AvangardeCamFixtureDialog")
     b.click()
     later(800, step3)
 
 
-def new_vise(d):
+def new_fixture(d):
     check(d.windowTitle() == "Fixture", "the Fixture window opens")
-    check(d.layout_choice.currentData() == 2, "two jaws at first")
-    groups = [g for g in d.findChildren(QtWidgets.QGroupBox) if g.isVisible()]
-    check(sorted(g.title() for g in groups) == ["Fixed jaw", "Moving jaw"], "a group per jaw: {}".format([g.title() for g in groups]))  # fmt: skip
-    for _group, fields in d.parallels:
-        fields.on.setChecked(True)
-        fields.thickness_box.setProperty("rawValue", 8.0)
-        fields.height_box.setProperty("rawValue", 40.0)
+    check(d.count.currentData() == 1, "one vise at first")
+    groups = sorted(g.title() for g in d.findChildren(QtWidgets.QGroupBox))
+    check(groups == ["Fixed jaw", "Moving jaw"], "a group per jaw: {}".format(groups))
+    fields = d.parallels[1]
+    check(fields.choice.currentText() == "10 × 28 mm", "the parallel 10 x 28 of the set: " + fields.choice.currentText())
+    check(fields.choice.count() == 26, "no parallel, 24 of the set, other size: {}".format(fields.choice.count()))
+    check(not fields.height_box.isEnabled(), "a parallel of the set: its size not typed")
+    fields.choice.setCurrentIndex(fields.choice.count() - 1)
+    check(fields.height_box.isEnabled(), "Other size: the size typed")
+    fields.select(10, 28)
     shot("fixtures_01_window")
     ok_button(d).click()
 
 
 @safe
 def step3():
-    vise = engine().vise_of(job())
-    check(vise is not None and len(vise.jaws) == 2, "the setup has a vise with two jaws")
-    check(vise.jaws[1].parallel == model().Parallel(8.0, 40.0), "the parallels as typed")
-    check(drawn() == 4, "two jaws and two parallels drawn: {}".format(drawn()))
+    fixture = engine().fixture_of(job())
+    check(fixture is not None and len(fixture.vises) == 1, "the setup has one vise")
+    check(fixture.vises[0].jaws[1].parallel == model().Parallel(10.0, 28.0, 125.0), "the parallels as chosen")
+    check(drawn() == 9, "bed, rails, bodies, jaws and parallels drawn: {}".format(drawn()))
     found = item("fixture", job().Name)
-    check(found is not None and found.text(0) == "Vise, two jaws", "the vise listed under the setup")
-    if found is not None:
-        names = [found.child(i).text(0) for i in range(found.childCount())]
-        check(names == ["Fixed jaw  (parallel 8 × 40)", "Moving jaw  (parallel 8 × 40)"], "its jaws listed: {}".format(names))
-        check(found.parent() is not None and found.parent().data(0, QtCore.Qt.UserRole) == "setup", "under the setup")
+    check(found is not None and found.text(0) == "One vise", "the fixture listed under the setup")
+    vise = item("vise", job().Name + ":0")
+    check(vise is not None and vise.text(0) == "Vise" and vise.parent() is found, "the vise under it")
+    if vise is not None:
+        names = [vise.child(i).text(0) for i in range(vise.childCount())]
+        check(names == ["Fixed jaw  (parallel 10 × 28)", "Moving jaw  (parallel 10 × 28)"], "its jaws listed: {}".format(names))  # fmt: skip
     r = rows()
     log("  details:", r)
-    check(r.get("Moving jaw") == "holds 10.00 mm, the stock 3.00 mm above the jaw", "the details: the grip of each jaw")
-    shot("fixtures_02_vise")
-    # Edit jaw... on the moving jaw
-    menu = right_click(item("jaw", job().Name + ":1"))
+    check(r.get("Moving jaw") == "holds 12.00 mm, the stock 1.00 mm above the jaw", "the details: the grip of each jaw")
+    shot("fixtures_02_one_vise")
+    menu = right_click(item("jaw", job().Name + ":0:1"))
     action = menu_action(menu, "AvangardeCamEditJaw")
     check(action is not None, "a right click on a jaw: Edit jaw...")
     menu.close()
@@ -206,12 +211,12 @@ def step3():
 
 def edit_jaw(d):
     check(d.windowTitle() == "Edit jaw", "the Edit jaw window opens")
-    check("holds 10.00 mm" in d.grip.text(), "it says the grip now: " + d.grip.text())
+    check("holds 12.00 mm" in d.grip.text(), "it says the grip now: " + d.grip.text())
+    d.parallel.choice.setCurrentIndex(d.parallel.choice.count() - 1)
     d.parallel.thickness_box.setProperty("rawValue", 0.0)
     ok_button(d).click()
     check(d.isVisible() and "thickness" in d.message.text(), "a parallel 0 thick refused: " + d.message.text())
-    d.parallel.thickness_box.setProperty("rawValue", 8.0)
-    d.parallel.height_box.setProperty("rawValue", 30.0)
+    d.parallel.select(10, 18)
     d.shift[2].setProperty("rawValue", -2.0)
     shot("fixtures_03_jaw")
     ok_button(d).click()
@@ -219,67 +224,83 @@ def edit_jaw(d):
 
 @safe
 def step4():
-    vise = engine().vise_of(job())
-    check(vise.jaws[1].parallel == model().Parallel(8.0, 30.0) and vise.jaws[1].shift_z_mm == -2.0, "the moving jaw changed")
-    check(vise.jaws[0].parallel == model().Parallel(8.0, 40.0) and vise.jaws[0].shift_z_mm == 0.0, "the fixed jaw stayed")
-    found = item("jaw", job().Name + ":1")
-    check(found is not None and found.text(0) == "Moving jaw  (parallel 8 × 30)", "the list shows the new parallel")
-    check(type(panel().view).__name__ == "DetailsView" and rows().get("Grip") == "holds 8.00 mm, the stock 5.00 mm above the jaw", "the jaw's details: {}".format(rows()))  # fmt: skip
+    vise = engine().fixture_of(job()).vises[0]
+    check(vise.jaws[1].parallel == model().Parallel(10.0, 18.0) and vise.jaws[1].shift_z_mm == -2.0, "the moving jaw changed")
+    check(vise.jaws[0].parallel == model().Parallel(10.0, 28.0) and vise.jaws[0].shift_z_mm == 0.0, "the fixed jaw stayed")
+    found = item("jaw", job().Name + ":0:1")
+    check(found is not None and found.text(0) == "Moving jaw  (parallel 10 × 18)", "the list shows the new parallel")
+    check(rows().get("Grip") == "holds 10.00 mm, the stock 3.00 mm above the jaw", "the jaw's details: {}".format(rows()))
     shot("fixtures_04_jaw_changed")
     FreeCAD.ActiveDocument.undo()
-    check(engine().vise_of(job()).jaws[1].parallel == model().Parallel(8.0, 40.0), "undo: the jaw as before in one step")
+    check(engine().fixture_of(job()).vises[0].jaws[1].parallel == model().Parallel(10.0, 28.0), "undo: the jaw as before in one step")
     FreeCAD.ActiveDocument.redo()
-    check(engine().vise_of(job()).jaws[1].shift_z_mm == -2.0, "redo: changed again")
-    # Edit vise... to one jaw across X
+    check(engine().fixture_of(job()).vises[0].jaws[1].shift_z_mm == -2.0, "redo: changed again")
     later(300, step5)
 
 
 @safe
 def step5():
-    menu = right_click(item("fixture", job().Name))
-    check(menu_action(menu, "AvangardeCamDeleteFixture") is not None, "the vise's menu has Delete")
+    menu = right_click(item("vise", job().Name + ":0"))
     action = menu_action(menu, "AvangardeCamEditVise")
+    check(action is not None, "a right click on the vise: Edit vise...")
     menu.close()
-    modal(one_jaw, name="AvangardeCamViseDialog")
+    modal(move_vise, name="AvangardeCamViseDialog")
     action.trigger()
     later(800, step6)
 
 
-def one_jaw(d):
-    check(d.layout_choice.currentData() == 2, "Edit vise starts from the vise")
-    d.layout_choice.setCurrentIndex(1)
-    d.along.setCurrentIndex(1)
-    visible = [g.title() for g in d.findChildren(QtWidgets.QGroupBox) if g.isVisible()]
-    check(visible == ["Jaw"], "one jaw: one group: {}".format(visible))
+def move_vise(d):
+    d.shift[0].setProperty("rawValue", 5.0)
     ok_button(d).click()
 
 
 @safe
 def step6():
-    vise = engine().vise_of(job())
-    check(len(vise.jaws) == 1 and vise.along == "X", "one jaw across X")
-    check(drawn() == 2, "a jaw and its parallel drawn")
-    found = item("fixture", job().Name)
-    check(found is not None and found.text(0) == "Vise, one jaw" and found.childCount() == 1, "the list: one jaw")
-    shot("fixtures_05_one_jaw")
-    menu = right_click(found)
-    action = menu_action(menu, "AvangardeCamDeleteFixture")
+    vise = engine().fixture_of(job()).vises[0]
+    check(vise.shift_x_mm == 5.0 and vise.jaws[1].shift_z_mm == -2.0, "the vise moved, its jaws kept")
+    menu = right_click(item("fixture", job().Name))
+    check(menu_action(menu, "AvangardeCamDeleteFixture") is not None, "the fixture's menu has Delete")
+    action = menu_action(menu, "AvangardeCamEditFixture")
     menu.close()
+    modal(two_vises, name="AvangardeCamFixtureDialog")
     action.trigger()
-    later(500, step7)
+    later(800, step7)
+
+
+def two_vises(d):
+    check(d.count.currentData() == 1, "Edit fixture starts from the fixture")
+    d.count.setCurrentIndex(1)
+    ok_button(d).click()
 
 
 @safe
 def step7():
-    check(engine().vise_of(job()) is None, "Delete: no vise")
-    check(drawn() == 0 and item("fixture", job().Name) is None, "nothing drawn, not in the list")
-    FreeCAD.ActiveDocument.undo()
-    later(300, step8)
+    fixture = engine().fixture_of(job())
+    check(len(fixture.vises) == 2 and fixture.vises[0].shift_x_mm == 5.0, "two vises, the first kept where it was moved")
+    check(drawn() == 18, "two vises drawn: {}".format(drawn()))
+    found = item("fixture", job().Name)
+    names = [found.child(i).text(0) for i in range(found.childCount())] if found is not None else []
+    check(found is not None and found.text(0) == "Two vises" and names == ["Vise 1", "Vise 2"], "the list: {}".format(names))
+    FreeCADGui.ActiveDocument.ActiveView.fitAll()
+    shot("fixtures_05_two_vises")
+    menu = right_click(found)
+    action = menu_action(menu, "AvangardeCamDeleteFixture")
+    menu.close()
+    action.trigger()
+    later(500, step8)
 
 
 @safe
 def step8():
-    check(engine().vise_of(job()) is not None and drawn() == 2, "undo: the vise back")
+    check(engine().fixture_of(job()) is None, "Delete: no fixture")
+    check(drawn() == 0 and item("fixture", job().Name) is None, "nothing drawn, not in the list")
+    FreeCAD.ActiveDocument.undo()
+    later(300, step9)
+
+
+@safe
+def step9():
+    check(engine().fixture_of(job()) is not None and drawn() == 18, "undo: the fixture back")
     check(item("fixture", job().Name) is not None, "back in the list")
     finish()
 

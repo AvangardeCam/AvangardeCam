@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # AvangardeCam - a clear CAD/CAM interface that drives FreeCAD.
-"""The fixture of a setup (Others > Fixture): a vise saved on the setup's
+"""The fixture of a setup (Others > Fixture): one vise or two saved on the setup's
 Job (AvangardeFixture, model.fixtures.to_text), so it goes with the setup,
 is undone with it and leaves no objects of its own in the document. Its
 boxes are laid out anew around the stock as it is (model.fixtures.blocks):
@@ -16,56 +16,64 @@ PROPERTY = "AvangardeFixture"
 _GROUP = "AvangardeCam"
 
 
-def vise_of(job):
-    """The setup's vise (model.fixtures.Vise) or None."""
+def fixture_of(job):
+    """The setup's fixture (model.fixtures.Fixture) or None."""
     if job is None:
         return None
     return model.from_text(getattr(job, PROPERTY, ""))
 
 
-def set_vise(job, vise):
-    """Give the setup this vise (None: no fixture)."""
-    if vise is not None:
+def set_fixture(job, fixture):
+    """Give the setup this fixture (None: no fixture)."""
+    if fixture is not None:
         try:
-            vise.validate()
+            fixture.validate()
         except model.FixtureError as exc:
             raise ProjectError(str(exc))
     if not hasattr(job, PROPERTY):
-        if vise is None:
+        if fixture is None:
             return
-        job.addProperty("App::PropertyString", PROPERTY, _GROUP, "The setup's fixture (a vise), AvangardeCam's text")
+        job.addProperty("App::PropertyString", PROPERTY, _GROUP, "The setup's fixture (vises), AvangardeCam's text")
         job.setEditorMode(PROPERTY, 1)
         try:
             job.setPropertyStatus(PROPERTY, "NoRecompute")  # FreeCAD's Job does not use it
         except Exception:
             pass
-    setattr(job, PROPERTY, model.to_text(vise) if vise is not None else "")
+    setattr(job, PROPERTY, model.to_text(fixture) if fixture is not None else "")
 
 
-def set_jaw(job, index, jaw):
-    vise = vise_of(job)
-    if vise is None or not 0 <= index < len(vise.jaws):
-        raise ProjectError("{} has no such jaw.".format(job.Label))
-    set_vise(job, vise.with_jaw(index, jaw))
+def _fixture(job, vise, jaw=0):
+    fixture = fixture_of(job)
+    if fixture is None or not 0 <= vise < len(fixture.vises) or not 0 <= jaw < 2:
+        raise ProjectError("{} has no such vise or jaw.".format(job.Label))
+    return fixture
+
+
+def set_vise(job, index, vise):
+    set_fixture(job, _fixture(job, index).with_vise(index, vise))
+
+
+def set_jaw(job, vise, index, jaw):
+    set_fixture(job, _fixture(job, vise, index).with_jaw(vise, index, jaw))
 
 
 def remove(job):
-    set_vise(job, None)
+    set_fixture(job, None)
 
 
 def blocks(job):
-    """The vise's boxes in the setup's coordinates (the Job's), or []."""
-    vise = vise_of(job)
-    if vise is None or job.Stock is None:
+    """The fixture's boxes in the setup's coordinates (the Job's), or []."""
+    fixture = fixture_of(job)
+    if fixture is None or job.Stock is None:
         return []
-    return model.blocks(vise, cam.stock_bounds(job))
+    return model.blocks(fixture, cam.stock_bounds(job))
 
 
-def grip(job, index):
-    vise = vise_of(job)
-    if vise is None or job.Stock is None:
+def grip(job, vise, index):
+    fixture = fixture_of(job)
+    if fixture is None or job.Stock is None:
         return None
-    return model.grip(vise, index, cam.stock_bounds(job))
+    return model.grip(fixture, vise, index, cam.stock_bounds(job))
 
 
 def shapes(job):

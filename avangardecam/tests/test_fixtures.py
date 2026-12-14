@@ -15,73 +15,102 @@ except ImportError:  # plain Python: only the model tests
 from avangardecam.model import fixtures
 from avangardecam.model.stock import Bounds
 
-# a stock 42 x 22 x 13: X -21..21, Y -11..11, Z 0..13
-STOCK = Bounds(-21.0, -11.0, 0.0, 21.0, 11.0, 13.0)
+# the flat bar of a synthetic example, 80 x 50 x 12: X 0..80, Y 0..50, Z -12..0
+BAR = Bounds(0.0, 0.0, -12.0, 80.0, 50.0, 0.0)
 
 
-def parts(vise, stock=STOCK):
-    return {(b.jaw, b.part): b.bounds for b in fixtures.blocks(vise, stock)}
+def parts(fixture, stock=BAR):
+    return {(b.vise, b.jaw, b.part): b.bounds for b in fixtures.blocks(fixture, stock)}
 
 
 class TestFixturesModel(unittest.TestCase):
-    def test_two_jaws_across_y(self):
-        vise = fixtures.two_jaws(fixtures.Parallel(8.0, 40.0))
-        found = parts(vise)
-        self.assertEqual(len(found), 4)
-        # the stock rests on the parallels: the bed 40 under it
-        self.assertEqual(fixtures.bed_z(vise, STOCK), -40.0)
-        # the fixed jaw behind the stock (Y+), the moving one in front, 150 wide in the middle
-        self.assertEqual(found[(0, "jaw")], Bounds(-75.0, 11.0, -40.0, 75.0, 31.0, 10.0))
-        self.assertEqual(found[(1, "jaw")], Bounds(-75.0, -31.0, -40.0, 75.0, -11.0, 10.0))
-        # each parallel on the inside of its jaw, under the stock
-        self.assertEqual(found[(0, "parallel")], Bounds(-75.0, 3.0, -40.0, 75.0, 11.0, 0.0))
-        self.assertEqual(found[(1, "parallel")], Bounds(-75.0, -11.0, -40.0, 75.0, -3.0, 0.0))
-        # the jaws 50 high hold 10 of the stock, 3 stand above them
-        self.assertEqual(fixtures.grip(vise, 0, STOCK), (10.0, 3.0))
+    def test_one_vise(self):
+        """The standard vise: jaws 125 x 40 x 14, bodies 29, parallels 10 x 28 x 125,
+        rails and bed under them; the bar on the parallels, held its whole height."""
+        found = parts(fixtures.vises(1))
+        self.assertEqual(len(fixtures.blocks(fixtures.vises(1), BAR)), 9)
+        self.assertEqual(fixtures.seat_z(fixtures.vises(1).vises[0], BAR), -40.0)
+        self.assertEqual(found[(0, 0, "jaw")], Bounds(-22.5, 50.0, -40.0, 102.5, 64.0, 0.0))
+        self.assertEqual(found[(0, 0, "body")], Bounds(-22.5, 64.0, -40.0, 102.5, 93.0, -4.0))
+        self.assertEqual(found[(0, 1, "jaw")], Bounds(-22.5, -14.0, -40.0, 102.5, 0.0, 0.0))
+        self.assertEqual(found[(0, 1, "body")], Bounds(-22.5, -43.0, -40.0, 102.5, -14.0, -4.0))
+        self.assertEqual(found[(0, 0, "parallel")], Bounds(-22.5, 40.0, -40.0, 102.5, 50.0, -12.0))
+        self.assertEqual(found[(0, 1, "parallel")], Bounds(-22.5, 0.0, -40.0, 102.5, 10.0, -12.0))
+        self.assertEqual(found[(0, None, "bed")], Bounds(-27.0, -51.0, -62.0, 107.0, 101.0, -50.0))
+        rails = sorted(b.bounds for b in fixtures.blocks(fixtures.vises(1), BAR) if b.part == "rail")
+        self.assertEqual(rails, [Bounds(-22.5, -48.0, -50.0, 16.5, 98.0, -40.0), Bounds(63.5, -48.0, -50.0, 102.5, 98.0, -40.0)])
+        self.assertEqual(fixtures.grip(fixtures.vises(1), 0, 1, BAR), (12.0, 0.0))
 
-    def test_one_jaw_across_x(self):
-        vise = replace(fixtures.one_jaw(fixtures.Parallel(5.0, 30.0)), along=fixtures.ALONG_X)
-        found = parts(vise)
-        self.assertEqual(set(found), {(0, "jaw"), (0, "parallel")})
-        self.assertEqual(found[(0, "jaw")], Bounds(21.0, -75.0, -30.0, 41.0, 75.0, 20.0))
-        self.assertEqual(found[(0, "parallel")], Bounds(16.0, -75.0, -30.0, 21.0, 75.0, 0.0))
-        self.assertEqual(fixtures.jaw_name(vise, 0), "Jaw")
+    def test_two_vises(self):
+        """A long bar held near its ends; a short one: the beds do not meet."""
+        long_bar = Bounds(0.0, 0.0, -12.0, 300.0, 50.0, 0.0)
+        two = fixtures.vises(2)
+        self.assertEqual(fixtures.middles(two, long_bar), (62.5, 237.5))
+        found = parts(two, long_bar)
+        self.assertEqual(len(fixtures.blocks(two, long_bar)), 18)
+        self.assertEqual(found[(0, 1, "jaw")].x_min, 0.0)
+        self.assertEqual(found[(1, 1, "jaw")].x_max, 300.0)
+        beds = parts(two)
+        self.assertAlmostEqual(beds[(1, None, "bed")].x_min - beds[(0, None, "bed")].x_max, fixtures.VISE_GAP_MM)
+        self.assertEqual(fixtures.fixture_name(two), "Two vises")
+        self.assertEqual(fixtures.vise_name(two, 1), "Vise 2")
 
-    def test_each_jaw_on_its_own(self):
-        """A lower parallel leaves a gap under the stock; a jaw moved takes its
-        parallel along, the other jaw stays."""
-        low = fixtures.Jaw(parallel=fixtures.Parallel(8.0, 30.0), shift_x_mm=5.0, shift_z_mm=-2.0)
-        vise = fixtures.two_jaws(fixtures.Parallel(8.0, 40.0)).with_jaw(fixtures.MOVING, low)
-        found = parts(vise)
-        self.assertEqual(found[(1, "parallel")], Bounds(-70.0, -11.0, -42.0, 80.0, -3.0, -12.0))
-        self.assertEqual(found[(1, "jaw")], Bounds(-70.0, -31.0, -42.0, 80.0, -11.0, 8.0))
-        self.assertEqual(found[(0, "jaw")], Bounds(-75.0, 11.0, -40.0, 75.0, 31.0, 10.0))
-        self.assertEqual(fixtures.grip(vise, 1, STOCK), (8.0, 5.0))
+    def test_across_x(self):
+        turned = replace(fixtures.vises(1), along=fixtures.ALONG_X)
+        found = parts(turned)
+        self.assertEqual(found[(0, 0, "jaw")], Bounds(80.0, -37.5, -40.0, 94.0, 87.5, 0.0))
+        self.assertEqual(found[(0, 1, "parallel")], Bounds(0.0, -37.5, -40.0, 10.0, 87.5, -12.0))
+
+    def test_each_jaw_and_vise_on_its_own(self):
+        """A lower parallel leaves a gap; a jaw moved takes its body and
+        parallel along and stretches the rails; a vise moved takes all."""
+        low = fixtures.Jaw(shift_y_mm=-5.0, shift_z_mm=-2.0, parallel=fixtures.Parallel(10.0, 18.0))
+        fixture = fixtures.vises(1).with_jaw(0, fixtures.MOVING, low)
+        found = parts(fixture)
+        self.assertEqual(found[(0, 1, "parallel")], Bounds(-22.5, -5.0, -42.0, 102.5, 5.0, -24.0))
+        self.assertEqual(found[(0, 1, "body")], Bounds(-22.5, -48.0, -42.0, 102.5, -19.0, -6.0))
+        self.assertEqual(found[(0, 0, "jaw")], Bounds(-22.5, 50.0, -40.0, 102.5, 64.0, 0.0))
+        self.assertEqual(found[(0, None, "bed")].y_min, -56.0)
+        self.assertEqual(fixtures.grip(fixture, 0, 1, BAR), (10.0, 2.0))
+        moved = fixture.with_vise(0, replace(fixture.vises[0], shift_x_mm=3.0, shift_z_mm=1.0))
+        found = parts(moved)
+        self.assertEqual(found[(0, 0, "jaw")], Bounds(-19.5, 50.0, -39.0, 105.5, 64.0, 1.0))
+        self.assertEqual(found[(0, None, "bed")], Bounds(-24.0, -56.0, -61.0, 110.0, 101.0, -49.0))
 
     def test_no_parallels_and_no_grip(self):
-        vise = fixtures.two_jaws(None)
-        self.assertEqual(fixtures.bed_z(vise, STOCK), 0.0)
-        self.assertEqual(len(parts(vise)), 2)
-        high = fixtures.two_jaws(fixtures.Parallel(8.0, 60.0))
-        held, above = fixtures.grip(high, 0, STOCK)
+        bare = fixtures.vises(1, (None, None))
+        self.assertEqual(fixtures.seat_z(bare.vises[0], BAR), -12.0)
+        self.assertEqual(len(fixtures.blocks(bare, BAR)), 7)
+        high = fixtures.vises(1, (fixtures.Parallel(14.0, 42.0), fixtures.Parallel(14.0, 42.0)))
+        held, above = fixtures.grip(high, 0, 0, BAR)
         self.assertEqual(held, 0.0)
-        self.assertEqual(above, 23.0)
+        self.assertEqual(above, 14.0)  # seat -54, the jaw up to -14
+
+    def test_parallel_set(self):
+        self.assertEqual(sum(len(h) for h in fixtures.PARALLEL_SET.values()), 24)
+        self.assertTrue(fixtures.Parallel(10.0, 28.0).standard)
+        self.assertFalse(fixtures.Parallel(10.0, 29.0).standard)
 
     def test_saved_as_text(self):
-        vise = fixtures.two_jaws().with_jaw(1, fixtures.Jaw(parallel=None, shift_y_mm=-3.5))
-        vise = replace(vise, along=fixtures.ALONG_X)
-        self.assertEqual(fixtures.from_text(fixtures.to_text(vise)), vise)
+        two = fixtures.vises(2).with_jaw(1, 1, fixtures.Jaw(shift_y_mm=-3.5, parallel=None))
+        two = replace(two.with_vise(0, replace(two.vises[0], shift_x_mm=7.0)), along=fixtures.ALONG_X)
+        self.assertEqual(fixtures.from_text(fixtures.to_text(two)), two)
         self.assertIsNone(fixtures.from_text(""))
         self.assertIsNone(fixtures.from_text("not json"))
+        self.assertIsNone(fixtures.from_text('{"kind": "vise"}'))
 
     def test_validation(self):
         with self.assertRaises(fixtures.FixtureError):
-            fixtures.Vise(()).validate()
+            fixtures.Fixture(()).validate()
         with self.assertRaises(fixtures.FixtureError):
-            fixtures.two_jaws(fixtures.Parallel(0.0, 30.0)).validate()
+            fixtures.vises(3).validate()
         with self.assertRaises(fixtures.FixtureError):
-            fixtures.Vise((fixtures.Jaw(height_mm=-1.0),)).validate()
-        fixtures.two_jaws().validate()
+            fixtures.vises(1, (fixtures.Parallel(0.0, 30.0), None)).validate()
+        with self.assertRaises(fixtures.FixtureError):
+            fixtures.Fixture((fixtures.Vise(jaw_height_mm=-1.0),)).validate()
+        with self.assertRaises(fixtures.FixtureError):
+            fixtures.Fixture((fixtures.Vise(jaws=(fixtures.Jaw(),)),)).validate()
+        fixtures.vises(2).validate()
 
 
 @unittest.skipIf(FreeCAD is None, "needs FreeCAD (run inside FreeCADCmd)")
@@ -103,50 +132,49 @@ class TestFixturesEngine(unittest.TestCase):
     def tearDown(self):
         FreeCAD.closeDocument(self.doc.Name)
 
-    def test_vise_on_the_setup(self):
+    def test_fixture_on_the_setup(self):
         from avangardecam.engine import ProjectError
-
-        self.assertIsNone(self.engine.vise_of(self.job))
-        self.assertEqual(self.engine.blocks(self.job), [])
-        vise = fixtures.two_jaws(fixtures.Parallel(8.0, 40.0))
-        self.doc.openTransaction("Fixture")
-        self.engine.set_vise(self.job, vise)
-        self.doc.commitTransaction()
-        self.assertEqual(self.engine.vise_of(self.job), vise)
-        stock = self.cam.stock_bounds(self.job)
-        jaw = next(b.bounds for b in self.engine.blocks(self.job) if b.jaw == 1 and b.part == "jaw")
-        self.assertAlmostEqual(jaw.y_max, stock.y_min)
-        self.assertAlmostEqual(jaw.z_min, stock.z_min - 40.0)
-        self.assertEqual(len(self.engine.shapes(self.job)), 4)
-        # each jaw on its own
-        self.engine.set_jaw(self.job, 1, fixtures.Jaw(parallel=None, shift_y_mm=-2.0))
-        self.assertIsNone(self.engine.vise_of(self.job).jaws[1].parallel)
-        self.assertEqual(self.engine.vise_of(self.job).jaws[0], vise.jaws[0])
-        with self.assertRaises(ProjectError):
-            self.engine.set_jaw(self.job, 2, fixtures.Jaw())
-        with self.assertRaises(ProjectError):
-            self.engine.set_vise(self.job, fixtures.two_jaws(fixtures.Parallel(-1.0, 3.0)))
-        # the vise follows the stock: 5 mm more on the front side
         from avangardecam.model import stock as model_stock
 
+        self.assertIsNone(self.engine.fixture_of(self.job))
+        self.assertEqual(self.engine.blocks(self.job), [])
+        two = fixtures.vises(2)
+        self.doc.openTransaction("Fixture")
+        self.engine.set_fixture(self.job, two)
+        self.doc.commitTransaction()
+        self.assertEqual(self.engine.fixture_of(self.job), two)
+        stock = self.cam.stock_bounds(self.job)
+        jaw = next(b.bounds for b in self.engine.blocks(self.job) if b.vise == 1 and b.jaw == 1 and b.part == "jaw")
+        self.assertAlmostEqual(jaw.y_max, stock.y_min)
+        self.assertAlmostEqual(jaw.z_min, stock.z_min - 28.0)
+        self.assertEqual(len(self.engine.shapes(self.job)), 18)
+        # one jaw of one vise on its own
+        self.engine.set_jaw(self.job, 1, 1, fixtures.Jaw(shift_y_mm=-2.0, parallel=None))
+        found = self.engine.fixture_of(self.job)
+        self.assertIsNone(found.vises[1].jaws[1].parallel)
+        self.assertEqual(found.vises[0], two.vises[0])
+        self.engine.set_vise(self.job, 0, fixtures.Vise(shift_x_mm=-4.0))
+        self.assertEqual(self.engine.fixture_of(self.job).vises[0].shift_x_mm, -4.0)
+        with self.assertRaises(ProjectError):
+            self.engine.set_jaw(self.job, 2, 0, fixtures.Jaw())
+        with self.assertRaises(ProjectError):
+            self.engine.set_fixture(self.job, fixtures.vises(1, (fixtures.Parallel(-1.0, 3.0), None)))
+        # the fixture follows the stock: 5 mm more on the front side
         self.cam.set_stock(self.job, model_stock.BoxStock(y_neg_mm=6.0))
-        jaw = next(b.bounds for b in self.engine.blocks(self.job) if b.jaw == 1 and b.part == "jaw")
+        jaw = next(b.bounds for b in self.engine.blocks(self.job) if b.vise == 1 and b.jaw == 1 and b.part == "jaw")
         self.assertAlmostEqual(jaw.y_max, self.cam.stock_bounds(self.job).y_min - 2.0)
         self.engine.remove(self.job)
-        self.assertIsNone(self.engine.vise_of(self.job))
+        self.assertIsNone(self.engine.fixture_of(self.job))
         # saved with the file
         import os
         import tempfile
 
-        self.engine.set_vise(self.job, vise)
-        path = os.path.join(tempfile.mkdtemp(), "vise.FCStd")
+        self.engine.set_fixture(self.job, two)
+        path = os.path.join(tempfile.mkdtemp(), "vises.FCStd")
         self.doc.saveAs(path)
-        name = self.doc.Name
-        FreeCAD.closeDocument(name)
+        FreeCAD.closeDocument(self.doc.Name)
         self.doc = FreeCAD.openDocument(path)
-        job = self.cam.find_job(self.doc)
-        self.assertEqual(self.engine.vise_of(job), vise)
-
+        self.assertEqual(self.engine.fixture_of(self.cam.find_job(self.doc)), two)
 
 if __name__ == "__main__":
     unittest.main()

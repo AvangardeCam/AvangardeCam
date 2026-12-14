@@ -12,8 +12,8 @@ it in its window, select its geometry again (activate_geometry), switch it
 off or on, hide or show its path in 3D, delete it (delete_operation, also
 the Delete key). Dragging an operation changes the
 order of its setup's operations (operation_order). A right click on a
-sketch hides or shows it in 3D (sketch_visibility). A setup's vise and its
-jaws (ui.fixtures) have their own menus.
+sketch hides or shows it in 3D (sketch_visibility). A setup's fixture, its
+vises and their jaws (ui.fixtures) have their own menus.
 """
 
 import FreeCAD
@@ -414,7 +414,7 @@ class ProjectPanel(QtWidgets.QWidget):
         kind = item.data(0, KIND_ROLE) if item is not None else None
         name = item.data(0, NAME_ROLE) if item is not None else None
         key = (kind, name) if kind else None
-        obj = doc.getObject(name) if doc is not None and kind not in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.JAW) else None
+        obj = doc.getObject(name) if doc is not None and kind not in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.VISE, ui_fixtures.JAW) else None
         job = cam.setup_of(obj) if obj is not None else None
         view = None
         fixture = ui_fixtures.entry(doc, kind, name)
@@ -499,7 +499,7 @@ class ProjectPanel(QtWidgets.QWidget):
         """(kind, document object) of the current list entry, or None."""
         item = self.tree.currentItem()
         doc = FreeCAD.ActiveDocument
-        if item is None or doc is None or item.data(0, KIND_ROLE) in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.JAW):
+        if item is None or doc is None or item.data(0, KIND_ROLE) in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.VISE, ui_fixtures.JAW):
             return None
         obj = doc.getObject(item.data(0, NAME_ROLE))
         return (item.data(0, KIND_ROLE), obj) if obj is not None else None
