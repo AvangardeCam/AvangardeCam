@@ -187,7 +187,8 @@ from programming the paths: see [docs/machine-plan-pl.md](docs/machine-plan-pl.m
   setup breaks is reported as such (the same edge by its name). Points too deep within 0.5 mm of a
   broken edge, by no more than that, are its break, not too deep; an edge cut deeper than 0.5 mm
   anywhere is left to the check for too deep. The report lists the sharp edges (deburr by hand)
-  and the broken ones; the stock left shows them green and orange.
+  and the broken ones; the stock left shows them green, and yellow those to deburr by hand
+  (the report marks these yellow too).
 - `model/cycle_time.py`: cycle time from the machine's dynamics.
 
 ## Kiosk and expert mode

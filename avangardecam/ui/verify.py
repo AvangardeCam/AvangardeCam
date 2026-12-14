@@ -48,7 +48,7 @@ _LEGEND = (
     (stock_verify.BLUE, QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "material left")),
     (stock_verify.RED, QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "too deep, thread without its hole")),
     ((0.1, 0.65, 0.2), QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "edge broken")),
-    ((1.0, 0.5, 0.0), QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "sharp edge")),
+    ((1.0, 0.85, 0.0), QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "deburr by hand")),
 )
 
 _window = None

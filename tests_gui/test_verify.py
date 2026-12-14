@@ -186,6 +186,7 @@ def step4():
         later_one = sharp._replace(edge="Edge5", later="Setup 2: Deburr")
         page = window_edges_html((sharp, later_one, broken))
         check("Sharp edges: deburr by hand" in page and "cut over 10.0 mm of its 40.0 mm" in page, "the report lists the sharp edges")
+        check("#ffd800" in page.split("broken in a later setup")[0], "the edges to deburr by hand marked yellow")
         check("broken in a later setup" in page and "Setup 2: Deburr" in page, "and those a later setup breaks")
         check("Edge7" in page and "0.14 mm" in page, "and the broken ones")
         # threads, one without its hole (model.verify checks them, tests/test_verify.py)

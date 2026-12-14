@@ -2,7 +2,8 @@
 # AvangardeCam - a clear CAD/CAM interface that drives FreeCAD.
 """Deburring in Verify (model.edge_breaks): the part's edges the program
 breaks, and those it leaves sharp, in the report and drawn over the stock
-left (green broken, orange sharp: to deburr by hand)."""
+left (green broken, yellow left sharp: to deburr by hand; one a later
+setup breaks is only listed)."""
 
 import html
 
@@ -11,7 +12,8 @@ from avangardecam.engine import edge_breaks as engine
 from avangardecam.model import edge_breaks as model
 
 GREEN = (0.1, 0.65, 0.2)
-ORANGE = (1.0, 0.5, 0.0)
+YELLOW = (1.0, 0.85, 0.0)  # to deburr by hand: on the model and in the report
+_YELLOW_HTML = "#ffd800"
 _NODE_NAME = "AvangardeCamVerifyEdges"
 
 
@@ -50,15 +52,16 @@ def verify_html(breaks):
     parts = []
     if sharp:
         rows = "".join(
-            "<li><b>{}</b>: {} {}, {}{}</li>".format(
-                html.escape(b.edge), tr("at"), _point(b.middle), _cut(b),
+            "<li><span style='background-color:{}'><b>&nbsp;{}&nbsp;</b></span>: {} {}, {}{}</li>".format(
+                _YELLOW_HTML, html.escape(b.edge), tr("at"), _point(b.middle), _cut(b),
                 "" if b.status == model.SHARP else ", " + tr("broken over {:.0%} of it, {:.2f} mm ({})").format(
                     b.broken, b.depth_mm, html.escape(b.operation)),
             )
             for b in sharp
         )  # fmt: skip
         parts.append(
-            "<p><span style='color:#c60'><b>{}</b></span><br>{}</p><ul>{}</ul>".format(
+            "<p><span style='background-color:{};color:black'><b>&nbsp;{}&nbsp;</b></span><br>{}</p><ul>{}</ul>".format(
+                _YELLOW_HTML,
                 tr("Sharp edges: deburr by hand"), tr("The program cuts them and does not break them."), rows
             )
         )  # fmt: skip
@@ -105,7 +108,8 @@ def _runs(b, want):
 
 
 def lines(breaks):
-    """The edges as lines (coin), green where broken, orange where sharp,
+    """The edges as lines (coin), green where broken, yellow where left
+    sharp to deburr by hand (not those a later setup breaks),
     drawn over the stock left they lie on; None without edges."""
     if not breaks:
         return None
@@ -132,8 +136,8 @@ def lines(breaks):
     binding = coin.SoMaterialBinding()
     binding.value = coin.SoMaterialBinding.OVERALL
     node.addChild(binding)
-    for color, want in ((GREEN, True), (ORANGE, False)):
-        runs = [r for b in breaks for r in _runs(b, want)]
+    for color, want in ((GREEN, True), (YELLOW, False)):
+        runs = [r for b in breaks if want or not b.later for r in _runs(b, want)]
         if not runs:
             continue
         group = coin.SoSeparator()
