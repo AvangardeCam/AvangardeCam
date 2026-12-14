@@ -129,6 +129,42 @@ class TestFixturesModel(unittest.TestCase):
             fixtures.Fixture((fixtures.Vise(jaws=(fixtures.Jaw(),)),)).validate()
         fixtures.vises(2).validate()
 
+    def test_nc_vise(self):
+        """The NC vise 125: one body under both jaws, the seat 100 mm over
+        the table, the jaws 139.5 mm, 44 thick, the body 398 long from the
+        fixed jaw's back and the spindle's end 58 in front of it."""
+        found = parts(fixtures.vises(1, vise=fixtures.nc_vise()))
+        self.assertEqual(set(found), {(0, 0, "jaw"), (0, 0, "parallel"), (0, 1, "jaw"), (0, 1, "parallel"), (0, None, "body"), (0, None, "spindle")})  # fmt: skip
+        body = found[(0, None, "body")]
+        self.assertEqual((body.z_min, body.z_max), (-140.0, -40.0))  # under the 28 mm parallel
+        self.assertEqual((body.y_min, body.y_max), (50.0 + 44.0 - 398.0, 50.0 + 44.0))
+        self.assertEqual(body.x_max - body.x_min, 126.0)
+        jaw = found[(0, 0, "jaw")]
+        self.assertAlmostEqual(jaw.z_max - body.z_min, 139.5)
+        self.assertEqual(found[(0, None, "spindle")].y_max, body.y_min)
+        self.assertEqual(fixtures.opening(fixtures.vises(1, vise=fixtures.nc_vise()), 0, BAR), 50.0)
+
+    def test_nc_vise_opens_310(self):
+        nc = fixtures.vises(1, vise=fixtures.nc_vise())
+        wide = Bounds(0.0, 0.0, -12.0, 80.0, 310.0, 0.0)
+        self.assertTrue(fixtures.opens_enough(nc, 0, wide))
+        wider = Bounds(0.0, 0.0, -12.0, 80.0, 311.0, 0.0)
+        self.assertFalse(fixtures.opens_enough(nc, 0, wider))
+        self.assertTrue(fixtures.opens_enough(fixtures.vises(1), 0, wider))  # the schematic one: any width
+        # the moving jaw moved 5 mm out: 5 more
+        moved = nc.with_jaw(0, fixtures.MOVING, fixtures.Jaw(shift_y_mm=-5.0))
+        self.assertEqual(fixtures.opening(moved, 0, BAR), 55.0)
+
+    def test_nc_vise_saved(self):
+        nc = fixtures.vises(2, vise=fixtures.nc_vise())
+        self.assertEqual(fixtures.from_text(fixtures.to_text(nc)), nc)
+        # saved before there were kinds: the vise with bed and rails
+        old = fixtures.to_text(fixtures.vises(1)).replace(', "kind": "schematic"', "")
+        self.assertNotIn('"kind": "schematic"', old)
+        self.assertEqual(fixtures.from_text(old).vises[0].kind, fixtures.SCHEMATIC)
+        with self.assertRaises(fixtures.FixtureError):
+            fixtures.Fixture((fixtures.Vise(kind="other"),)).validate()
+
 
 @unittest.skipIf(FreeCAD is None, "needs FreeCAD (run inside FreeCADCmd)")
 class TestFixturesEngine(unittest.TestCase):

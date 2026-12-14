@@ -12,6 +12,8 @@ parallel and the parallel's height). Every change is one undo step.
 Only drawn for now: Simulate, Verify and the program do not know it yet.
 """
 
+from dataclasses import replace
+
 import FreeCADGui
 
 from PySide import QtWidgets
@@ -29,6 +31,7 @@ COLORS = {
     "body": (0.23, 0.39, 0.54),
     "jaw": (0.53, 0.64, 0.72),
     "parallel": (0.94, 0.63, 0.18),
+    "spindle": (0.17, 0.28, 0.40),
 }
 
 FIXTURE = "fixture"  # kinds of the project list's entries: the fixture's name is its Job's,
@@ -36,9 +39,11 @@ VISE = "vise"  # a vise's "<Job name>:<vise>",
 JAW = "jaw"  # a jaw's "<Job name>:<vise>:<jaw>"
 
 MANUAL = (
-    "One vise or two for the setup. Each vise is a standard machine vise: a bed, two rails, a body behind each "
-    "jaw, the jaws at the sides of the stock across the clamping axis, and a parallel stuck to the inside of each "
-    "jaw, from the standard set (thickness × height, 125 mm long) or of any size. The stock rests on the highest "
+    "One vise or two for the setup, of two kinds: an NC vise 125 (one long body under both jaws, the parallels "
+    "100 mm over the table, the jaws 139.5 mm, opening up to 310 mm) or a vise with a bed and rails (a body behind "
+    "each jaw). The jaws stand at the sides of the stock across the clamping axis, with a parallel stuck to the "
+    "inside of each jaw, from the standard set (thickness × height, 125 mm long) or of any size. The machine's "
+    "table is drawn under the vises, and the fixture's details give the preset that follows on the machine. The stock rests on the highest "
     "parallel of the vise; the other parallel stands on the same seat, so a lower one leaves a gap. Two vises stand "
     "side by side along the jaws and hold a long stock near its ends. The fixture follows the stock: other "
     "allowances or a moved zero point keep the jaws at its sides.\n\nIn the project list the fixture is under its "
@@ -264,6 +269,10 @@ class _Dialog(QtWidgets.QDialog):
 # -- windows ---------------------------------------------------------------------------------
 
 
+def _kind_vise(kind):
+    return model.nc_vise() if kind == model.NC else model.Vise()
+
+
 class FixtureDialog(_Dialog):
     """A new fixture, or the fixture of a setup changed as a whole: one vise
     or two, across X or Y, the jaws' size and the parallels of the jaws
@@ -274,7 +283,7 @@ class FixtureDialog(_Dialog):
         self.setObjectName("AvangardeCamFixtureDialog")
         self.setWindowTitle(tr("Fixture"))
         self.old = fixture
-        start = fixture or model.vises(1)
+        start = fixture or model.vises(1, vise=model.nc_vise())
         first = start.vises[0]
         box = QtWidgets.QVBoxLayout(self)
         form = QtWidgets.QFormLayout()
@@ -292,6 +301,12 @@ class FixtureDialog(_Dialog):
         self.along.addItem(tr("Across X (the stock held at its X sides)"), model.ALONG_X)
         self.along.setCurrentIndex(0 if start.along == model.ALONG_Y else 1)
         form.addRow(tr("Jaws") + ":", self.along)
+        self.kind = QtWidgets.QComboBox()
+        self.kind.setObjectName("AvangardeCamFixtureKind")
+        for kind in model.VISE_KINDS:
+            self.kind.addItem(tr(model.kind_name(kind)), kind)
+        self.kind.setCurrentIndex(model.VISE_KINDS.index(first.kind))
+        form.addRow(tr("Vise") + ":", self.kind)
         self.width_box = _length(first.jaw_width_mm, 0.0, model.MAX_MM, "AvangardeCamFixtureJawWidth")
         self.width_box.setToolTip(tr("Along the jaw"))
         self.height_box = _length(first.jaw_height_mm, 0.0, model.MAX_MM, "AvangardeCamFixtureJawHeight")
@@ -313,19 +328,29 @@ class FixtureDialog(_Dialog):
         self.message = _message()
         box.addWidget(self.message)
         box.addWidget(_buttons(self, tr("Add fixture") if fixture is None else tr("Change fixture")))
+        self.kind.currentIndexChanged.connect(self._kind_chosen)
         self.setMinimumWidth(480)
         window_fit.fit_contents(self)
 
+    def _kind_chosen(self, *_args):
+        """Another kind of vise: its own jaws."""
+        vise = _kind_vise(self.kind.currentData())
+        self.width_box.setProperty("rawValue", vise.jaw_width_mm)
+        self.height_box.setProperty("rawValue", vise.jaw_height_mm)
+
     def made(self):
         parallels = [fields.parallel() for fields in self.parallels]
+        kind = self.kind.currentData()
         found = []
         for index in range(int(self.count.currentData())):
             if self.old is not None and index < len(self.old.vises):
                 old = self.old.vises[index]
             else:
-                old = model.Vise()
+                old = _kind_vise(kind)
+            if old.kind != kind:  # the thickness of the other kind's jaws, where it stood
+                old = replace(_kind_vise(kind), shift_x_mm=old.shift_x_mm, shift_y_mm=old.shift_y_mm, shift_z_mm=old.shift_z_mm, jaws=old.jaws)  # fmt: skip
             jaws = tuple(model.Jaw(*old.jaws[j].shift, parallel=parallels[j]) for j in (model.FIXED, model.MOVING))
-            found.append(model.Vise(_value(self.width_box), _value(self.height_box), old.jaw_thickness_mm, old.body_thickness_mm, *old.shift, jaws=jaws))  # fmt: skip
+            found.append(model.Vise(_value(self.width_box), _value(self.height_box), old.jaw_thickness_mm, old.body_thickness_mm, *old.shift, jaws=jaws, kind=kind))  # fmt: skip
         return model.Fixture(tuple(found), self.along.currentData())
 
 
@@ -361,6 +386,9 @@ class ViseDialog(_Dialog):
         form.addRow(tr("Jaw height") + ":", self.height_box)
         form.addRow(tr("Jaw thickness") + ":", self.thickness_box)
         form.addRow(tr("Body behind a jaw") + ":", self.body_box)
+        if vise.kind == model.NC:
+            self.body_box.setEnabled(False)
+            self.body_box.setToolTip(tr("The NC vise has one body under both jaws"))
         self.message = _message()
         box.addWidget(self.message)
         box.addWidget(_buttons(self, tr("Change vise")))
@@ -376,7 +404,7 @@ class ViseDialog(_Dialog):
         x, y, z = (_value(f) for f in self.shift)
         return model.Vise(
             _value(self.width_box), _value(self.height_box), _value(self.thickness_box), _value(self.body_box),
-            x, y, z, jaws=self.vise.jaws,
+            x, y, z, jaws=self.vise.jaws, kind=self.vise.kind,
         )  # fmt: skip
 
     def _trial(self):
@@ -637,6 +665,7 @@ def view(job, vise, jaw):
     v = fixture.vises[vise]
     if jaw is None:
         result = details.DetailsView(tr(model.vise_name(fixture, vise)), note)
+        result.add_row(tr("Kind"), tr(model.kind_name(v.kind)))
         result.add_row(tr("Jaws"), "{} × {}".format(details.mm(v.jaw_width_mm), details.mm(v.jaw_height_mm)))
         result.add_row(tr("Moved"), _shift_text(v.shift))
         if job.Stock is not None:
@@ -645,6 +674,12 @@ def view(job, vise, jaw):
             axis = "X" if fixture.along == model.ALONG_Y else "Y"
             neg, pos = model.overhang(fixture, vise, cam.stock_bounds(job))
             result.add_row(tr("Stock out"), "{}− {}   {}+ {}".format(axis, details.mm(neg), axis, details.mm(pos)))
+            if v.kind == model.NC:
+                stock = cam.stock_bounds(job)
+                text = details.mm(model.opening(fixture, vise, stock))
+                if not model.opens_enough(fixture, vise, stock):
+                    text += "  " + tr("more than the vise opens ({})").format(details.mm(model.NC_OPENING_MM))
+                result.add_row(tr("Opening"), text)
         for j in (model.FIXED, model.MOVING):
             result.add_row(tr(model.jaw_name(j)), parallel_text(v.jaws[j].parallel))
         result.add_button(tr("Edit vise..."), lambda: edit_vise(job, vise), "AvangardeCamEditViseButton")

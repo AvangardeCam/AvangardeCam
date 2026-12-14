@@ -56,6 +56,13 @@ class TestMachineTableModel(unittest.TestCase):
         self.assertAlmostEqual(y, -328.0)
         self.assertAlmostEqual(z, -149.046)
 
+    def test_table_under_the_nc_vise(self):
+        """The NC vise stands on the table: the seat 100 mm over it."""
+        nc = fixtures.blocks(fixtures.vises(1, vise=fixtures.nc_vise()), BAR)
+        top = table.under(nc)
+        self.assertEqual(top[2], -40.0 - 100.0)
+        self.assertAlmostEqual(table.preset(MACHINE, top)[2], -211.046 + 140.0)
+
     def test_known_machines(self):
         self.assertIs(table.find("bridgeport_v1000"), MACHINE)
         self.assertIsNone(table.find("soraluce_t35"))  # its table not known yet

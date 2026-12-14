@@ -138,9 +138,11 @@ an edited one (`freecad_cam.replace_tool`). The window is `ui/tool_editor.py`, o
 ### Fixtures (experimental)
 
 Others > Fixture gives the active setup one vise or two side by side (`model/engine/ui
-fixtures.py`). Each vise is a schematic of a standard machine vise (bed, two rails, a body behind
-each jaw, jaws 125 × 40, parallels 125 long from a standard set of 24, or of any size), across Y or
-X. The fixture is saved as text on the setup's Job (`AvangardeFixture`), so it has no document
+fixtures.py`), across Y or X, of two kinds: a simplified compact NC vise 125 (the default: one body
+398 long under both jaws, the parallels 100 mm over the table, the jaws 139.5, opening up to 310;
+the vise's details say when the stock is wider) or the schematic vise of the synthetic examples
+(bed, two rails, a body behind each jaw, jaws 125 × 40). The parallels are 125 long from a
+standard set of 24, or of any size. The fixture is saved as text on the setup's Job (`AvangardeFixture`), so it has no document
 objects of its own, goes with the setup and is undone with it. It is laid out anew around the stock
 as it is (`model.fixtures.blocks`: the jaws at the stock's sides, the stock on the vise's highest
 parallel, two vises holding a long stock near its ends), so other allowances or a moved zero point

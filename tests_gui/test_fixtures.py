@@ -7,7 +7,7 @@
 # Edit jaw... (a parallel 0 thick refused in the red line), parallel 10 x 18
 # and moved Z -2: only that jaw changes, one undo step (undo, redo). A right
 # click on the vise: Edit vise...: the stock 9 out at X- typed moves it X +50.5. On the fixture: Edit
-# fixture... to two vises (18 boxes, Vise 1 and Vise 2 listed); Delete takes
+# fixture... to two NC vises (12 boxes, Vise 1 and Vise 2 listed); Delete takes
 # it away, undo brings it back.
 #
 # Run like test_project.py (see README.md), with demo_bridge.step
@@ -180,6 +180,9 @@ def step2():
 def new_fixture(d):
     check(d.windowTitle() == "Fixture", "the Fixture window opens")
     check(d.count.currentData() == 1, "one vise at first")
+    check(d.kind.currentData() == "nc125" and abs(d.height_box.property("rawValue") - 39.5) < 1e-6, "the NC vise 125 at first")
+    d.kind.setCurrentIndex(d.kind.findData("schematic"))
+    check(abs(d.height_box.property("rawValue") - 40.0) < 1e-6, "the vise with bed and rails: its jaws 40 high")
     groups = sorted(g.title() for g in d.findChildren(QtWidgets.QGroupBox))
     check(groups == ["Fixed jaw", "Moving jaw"], "a group per jaw: {}".format(groups))
     fields = d.parallels[1]
@@ -288,6 +291,7 @@ def step6():
 def two_vises(d):
     check(d.count.currentData() == 1, "Edit fixture starts from the fixture")
     d.count.setCurrentIndex(1)
+    d.kind.setCurrentIndex(d.kind.findData("nc125"))
     ok_button(d).click()
 
 
@@ -295,7 +299,12 @@ def two_vises(d):
 def step7():
     fixture = engine().fixture_of(job())
     check(len(fixture.vises) == 2 and abs(fixture.vises[0].shift_x_mm - 50.5) < 1e-6, "two vises, the first kept where it was moved")
-    check(drawn() == 18, "two vises drawn: {}".format(drawn()))
+    check(drawn() == 12, "two NC vises drawn (jaws, parallels, body, spindle's end): {}".format(drawn()))
+    check(all(v.kind == "nc125" for v in fixture.vises), "both vises NC vises")
+    body = next(b.bounds for b in engine().blocks(job()) if b.part == "body")
+    jaw = next(b.bounds for b in engine().blocks(job()) if b.part == "jaw")
+    check(abs(jaw.z_max - body.z_min - 139.5) < 1e-6, "the jaws 139.5 mm over the table")
+    shot("fixtures_07_nc")
     found = item("fixture", job().Name)
     names = [found.child(i).text(0) for i in range(found.childCount())] if found is not None else []
     check(found is not None and found.text(0) == "Two vises" and names == ["Vise 1", "Vise 2"], "the list: {}".format(names))
@@ -319,7 +328,7 @@ def step8():
 
 @safe
 def step9():
-    check(engine().fixture_of(job()) is not None and drawn() == 18, "undo: the fixture back")
+    check(engine().fixture_of(job()) is not None and drawn() == 12, "undo: the fixture back")
     check(item("fixture", job().Name) is not None, "back in the list")
     finish()
 

@@ -4,9 +4,12 @@
 vise or two side by side, each with its two jaws and a parallel stuck to
 the inside of each jaw.
 
-A vise is drawn as a schematic of a standard machine vise: a bed, two
-rails, a body behind each jaw, the jaws (125 x 40 mm by default) and
-parallels 125 mm long from a standard set (PARALLEL_SET). It is laid
+A vise is one of two kinds (VISE_KINDS): a compact NC vise 125 (NC: one
+long body under both jaws, the seat 100 mm over the table, the jaws 39.5
+mm higher, opening up to 310 mm; a simplified standard vise) or the
+schematic vise of the synthetic examples (SCHEMATIC: a bed, two rails, a
+body behind each jaw, the jaws 125 x 40 mm). The parallels are 125 mm long
+from a standard set (PARALLEL_SET). It is laid
 around the setup's stock: the jaws at the stock's sides across the
 clamping axis (Y, or X when the vise is turned), the stock on the highest
 parallel of the vise, every parallel and jaw on the vise's seat, so a
@@ -49,6 +52,22 @@ BED_BEYOND_X_MM = 4.5  # past the jaw's ends
 BED_BEYOND_Y_MM = 8.0  # past the bodies' backs
 BODY_LOWER_MM = 4.0  # a body is this much lower than its jaw
 VISE_GAP_MM = 10.0  # between the beds of two vises with a short stock
+
+SCHEMATIC = "schematic"  # a bed, two rails, a body behind each jaw
+NC = "nc125"  # a compact NC vise 125: one long body under both jaws
+VISE_KINDS = (NC, SCHEMATIC)
+# the NC vise, simplified (mm): what holds and what the tool can hit
+NC_JAW_WIDTH_MM = 125.0
+NC_JAW_HEIGHT_MM = 39.5  # over the seat: 139.5 over the table
+NC_JAW_THICKNESS_MM = 44.0  # across the jaw
+NC_BODY_HEIGHT_MM = 100.0  # the table to the seat (where the parallels stand)
+NC_BODY_WIDTH_MM = 126.0  # along the jaws
+NC_BODY_LENGTH_MM = 398.0  # across the jaws, from the fixed jaw's back
+NC_END_LENGTH_MM = 58.0  # the spindle's end past the body, in front (456 in all)
+NC_END_WIDTH_MM = 88.0  # drawn
+NC_END_HEIGHT_MM = 70.0  # drawn
+NC_END_OVER_TABLE_MM = 15.0  # drawn
+NC_OPENING_MM = 310.0  # the most the jaws open (as they are set on the body)
 
 
 class FixtureError(ValueError):
@@ -110,8 +129,11 @@ class Vise:
     shift_y_mm: float = 0.0
     shift_z_mm: float = 0.0
     jaws: tuple = (Jaw(), Jaw())  # FIXED, MOVING
+    kind: str = SCHEMATIC  # VISE_KINDS
 
     def validate(self):
+        if self.kind not in VISE_KINDS:
+            raise FixtureError("Unknown vise.")
         _check("jaw's width", self.jaw_width_mm)
         _check("jaw's height", self.jaw_height_mm)
         _check("jaw's thickness", self.jaw_thickness_mm)
@@ -154,6 +176,15 @@ class Fixture:
 
     def with_jaw(self, vise, index, jaw):
         return self.with_vise(vise, self.vises[vise].with_jaw(index, jaw))
+
+
+def nc_vise():
+    """The NC vise 125 as it comes."""
+    return Vise(NC_JAW_WIDTH_MM, NC_JAW_HEIGHT_MM, NC_JAW_THICKNESS_MM, kind=NC)
+
+
+def kind_name(kind):
+    return "NC vise 125" if kind == NC else "Vise with bed and rails"
 
 
 def vises(count, parallels=(Parallel(), Parallel()), vise=Vise()):
@@ -271,13 +302,14 @@ def blocks(fixture, stock):
             # the vise's own Z is in its seat
             shift = (vise.shift_x_mm + jaw.shift_x_mm, vise.shift_y_mm + jaw.shift_y_mm, jaw.shift_z_mm)
             jaw_end = face + out * vise.jaw_thickness_mm
-            body_end = jaw_end + out * vise.body_thickness_mm
+            body_end = jaw_end if vise.kind == NC else jaw_end + out * vise.body_thickness_mm
             v0, v1 = sorted((face, jaw_end))
             box = _box(u0, u1, v0, v1, seat, seat + vise.jaw_height_mm, fixture.along, shift)
             result.append(Block(index, j, "jaw", box))
-            v0, v1 = sorted((jaw_end, body_end))
-            box = _box(u0, u1, v0, v1, seat, seat + vise.jaw_height_mm - BODY_LOWER_MM, fixture.along, shift)
-            result.append(Block(index, j, "body", box))
+            if vise.kind != NC:
+                v0, v1 = sorted((jaw_end, body_end))
+                box = _box(u0, u1, v0, v1, seat, seat + vise.jaw_height_mm - BODY_LOWER_MM, fixture.along, shift)
+                result.append(Block(index, j, "body", box))
             if jaw.parallel is not None:
                 p = jaw.parallel
                 p0, p1 = middle - p.length_mm / 2.0, middle + p.length_mm / 2.0
@@ -285,9 +317,12 @@ def blocks(fixture, stock):
                 box = _box(p0, p1, v0, v1, seat, seat + p.height_mm, fixture.along, shift)
                 result.append(Block(index, j, "parallel", box))
             backs.append(body_end + _across(fixture, jaw.shift)[1])
+        shift = (vise.shift_x_mm, vise.shift_y_mm, 0.0)
+        if vise.kind == NC:
+            result += _nc_body(index, middle, backs[FIXED], seat, fixture.along, shift)
+            continue
         # the bed and the rails under both bodies, moved with the vise only
         lo, hi = min(backs), max(backs)
-        shift = (vise.shift_x_mm, vise.shift_y_mm, 0.0)
         for r0 in (u0, u1 - RAIL_WIDTH_MM):
             box = _box(r0, r0 + RAIL_WIDTH_MM, lo - RAIL_BEYOND_MM, hi + RAIL_BEYOND_MM, seat - RAIL_HEIGHT_MM, seat, fixture.along, shift)  # fmt: skip
             result.append(Block(index, None, "rail", box))
@@ -295,6 +330,34 @@ def blocks(fixture, stock):
         box = _box(u0 - BED_BEYOND_X_MM, u1 + BED_BEYOND_X_MM, lo - BED_BEYOND_Y_MM, hi + BED_BEYOND_Y_MM, z0, seat - RAIL_HEIGHT_MM, fixture.along, shift)  # fmt: skip
         result.append(Block(index, None, "bed", box))
     return result
+
+
+def _nc_body(index, middle, back, seat, along, shift):
+    """The NC vise's body from the fixed jaw's back to the front, and the
+    spindle's end past it."""
+    u0, u1 = middle - NC_BODY_WIDTH_MM / 2.0, middle + NC_BODY_WIDTH_MM / 2.0
+    front = back - NC_BODY_LENGTH_MM
+    table = seat - NC_BODY_HEIGHT_MM
+    body = _box(u0, u1, front, back, table, seat, along, shift)
+    e0, e1 = middle - NC_END_WIDTH_MM / 2.0, middle + NC_END_WIDTH_MM / 2.0
+    z0 = table + NC_END_OVER_TABLE_MM
+    end = _box(e0, e1, front - NC_END_LENGTH_MM, front, z0, z0 + NC_END_HEIGHT_MM, along, shift)
+    return [Block(index, None, "body", body), Block(index, None, "spindle", end)]
+
+
+def opening(fixture, index, stock):
+    """How far apart a vise's jaws stand (mm), as they hold the stock and are moved."""
+    vise = fixture.vises[index]
+    _mid, back, front, _length = _frame(fixture, stock)
+    fixed, moving = (_across(fixture, jaw.shift)[1] for jaw in vise.jaws)
+    return (back + fixed) - (front + moving)
+
+
+def opens_enough(fixture, index, stock):
+    """Whether the vise opens as wide as it holds the stock (the NC vise up
+    to NC_OPENING_MM; the schematic one any width)."""
+    vise = fixture.vises[index]
+    return vise.kind != NC or opening(fixture, index, stock) <= NC_OPENING_MM + 1e-9
 
 
 def overhang(fixture, index, stock):
