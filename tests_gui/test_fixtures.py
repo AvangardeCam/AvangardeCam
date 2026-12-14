@@ -128,6 +128,16 @@ def drawn():
     return 0
 
 
+def table_drawn():
+    """The boxes drawn for the machine's table in the setup's node."""
+    root = job().ViewObject.RootNode
+    for i in range(root.getNumChildren()):
+        node = root.getChild(i)
+        if node.getName() == "AvangardeCamTable":
+            return node.getNumChildren() - 1
+    return 0
+
+
 def item(kind, name):
     return panel().find_item((kind, name))
 
@@ -189,6 +199,7 @@ def step3():
     check(fixture is not None and len(fixture.vises) == 1, "the setup has one vise")
     check(fixture.vises[0].jaws[1].parallel == model().Parallel(10.0, 28.0, 125.0), "the parallels as chosen")
     check(drawn() == 9, "bed, rails, bodies, jaws and parallels drawn: {}".format(drawn()))
+    check(table_drawn() == 7, "the machine's table under the vise: {}".format(table_drawn()))
     found = item("fixture", job().Name)
     check(found is not None and found.text(0) == "One vise", "the fixture listed under the setup")
     vise = item("vise", job().Name + ":0")
@@ -199,6 +210,7 @@ def step3():
     r = rows()
     log("  details:", r)
     check(r.get("Moving jaw") == "holds 12.00 mm, the stock 1.00 mm above the jaw", "the details: the grip of each jaw")
+    check(str(r.get("Preset (Bridgeport V1000)", "")).startswith("X "), "the details: the preset on the machine")
     shot("fixtures_02_one_vise")
     menu = right_click(item("jaw", job().Name + ":0:1"))
     action = menu_action(menu, "AvangardeCamEditJaw")
@@ -300,6 +312,7 @@ def step7():
 def step8():
     check(engine().fixture_of(job()) is None, "Delete: no fixture")
     check(drawn() == 0 and item("fixture", job().Name) is None, "nothing drawn, not in the list")
+    check(table_drawn() == 0, "no table without a fixture")
     FreeCAD.ActiveDocument.undo()
     later(300, step9)
 

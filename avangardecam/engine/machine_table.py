@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# AvangardeCam - a clear CAD/CAM interface that drives FreeCAD.
+"""The machine's table under a setup's fixture (model.machine_table): laid
+under the vises as engine.fixtures lays them, in the setup's coordinates
+(the Job's). Nothing is saved: the table belongs to the machine, which is
+the postprocessor's (post.machines)."""
+
+from avangardecam.engine import fixtures
+from avangardecam.model import machine_table as model
+
+
+def top(job):
+    """Where the middle of the table's top is in the Job's coordinates, or
+    None (no fixture)."""
+    return model.under(fixtures.blocks(job))
+
+
+def blocks(job, machine):
+    """The table's boxes (model.machine_table.Block) or [] (no fixture, or
+    a machine whose table is not known)."""
+    at = top(job)
+    if machine is None or at is None:
+        return []
+    return model.blocks(machine.table, at)
+
+
+def preset(job, machine):
+    """The setup's zero in the machine's REF (X, Y, Z), or None."""
+    at = top(job)
+    if machine is None or at is None:
+        return None
+    return model.preset(machine, at)

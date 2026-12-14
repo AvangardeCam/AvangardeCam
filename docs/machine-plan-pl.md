@@ -1,6 +1,6 @@
 # Moduł maszyny: stół, wyposażenie, detal (plan, 2026-12-14)
 
-Plan uzgodniony z użytkownikiem. Kodu jeszcze nie ma. Obecne `fixtures.py` (Others > Fixture) to
+Plan uzgodniony z użytkownikiem. Etap 1 jest zaczęty (`machine_table.py`, opis niżej). Obecne `fixtures.py` (Others > Fixture) to
 pierwszy, czysto wizualny krok: imadło ułożone wokół stocka setupu. Ten dokument opisuje, dokąd
 zmierzamy i dlaczego.
 
@@ -80,6 +80,12 @@ obrót 90°/180°).
 
 1. **Maszyna i stół:** zero maszyny (REF) jako punkt odniesienia, stół (z rowkami) jako bryła w jego osiach, maszyna wybierana razem z postprocesorem
    (`post/machines.py` zna już Bridgeporta V1000 i Soraluce T35).
+   **Zrobione (14.12.2026):** `model/engine/ui machine_table.py`. Maszyna to ta od ostatnio wybranego
+   postprocesora. Zna się ją po stole (1200 × 600, rowki 18 × 5 × 100, środkowy w osi stołu) i
+   jednej danej: środku powierzchni stołu w REF (Bridgeport zmierzony: X +504,5, Z −211,046; Y −303
+   przy stole wyśrodkowanym na przesuwie). Stół rysuje się pod imadłem: góra stołu pod łożem, środek
+   stołu pod środkiem wyposażenia. W szczegółach Fixture widać wyliczony preset (zero setupu w REF).
+   Osie setupu = osie maszyny (zero nieobrócone wokół Z). Soraluce nie ma jeszcze danych stołu.
 2. **Wyposażenie na stole:** imadło (obecne bryły: łoże, prowadnice, korpusy, szczęki 125 × 40,
    komplet 24 listew) postawione na stole z pozycją i obrotem, również na boku. Jedno lub dwa imadła.
 3. **Detal w imadle:** reguły mocowania (snap luźnej szczęki, listwy, błąd przy skosie), wysunięcie jako

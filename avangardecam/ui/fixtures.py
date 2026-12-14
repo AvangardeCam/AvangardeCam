@@ -63,6 +63,9 @@ def draw(job, on):
     for i in reversed(range(root.getNumChildren())):
         if root.getChild(i).getName() == _NODE_NAME:
             root.removeChild(i)
+    from avangardecam.ui import machine_table
+
+    machine_table.draw(job, on)  # the machine's table under it
     found = engine.blocks(job) if on else []
     if not found:
         return
@@ -624,6 +627,11 @@ def view(job, vise, jaw):
                 if len(fixture.vises) > 1:
                     label = "{}, {}".format(tr(model.vise_name(fixture, v)), label.lower())
                 result.add_row(label, grip_text(job, v, j))
+        from avangardecam.ui import machine_table
+
+        row = machine_table.preset_row(job)
+        if row is not None:
+            result.add_row(*row)
         result.add_button(tr("Edit fixture..."), lambda: ask(job), "AvangardeCamEditFixtureButton")
         return result
     v = fixture.vises[vise]

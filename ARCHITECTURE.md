@@ -149,6 +149,12 @@ list shows Fixture > Vise > Fixed jaw, Moving jaw under the setup, and a right c
 fixture, one vise (moved, its size) or one jaw (moved with its body and parallel, its parallel).
 For now it is only drawn: Simulate, Verify and the program do not check the tool against it
 (`engine.fixtures.shapes` gives the solids for that).
+Under the fixture the machine's table is drawn (`model/engine/ui machine_table.py`, stage 1 of the
+plan below): the machine is the one of the postprocessor chosen last, known by its table (size,
+T-slots) and one datum, the middle of the table's top in the machine's zero (REF), measured once on
+the machine. For now the table's top is laid under the vises' beds and its middle under the
+fixture; the fixture's details show the preset that follows (the setup's zero in REF). Only the
+Bridgeport V1000's table is known.
 The next step is a machine module (a reference point, the table, fixtures placed on it, the part
 clamped in them, the preset worked out from that chain, collisions in the machine's axes), kept apart
 from programming the paths: see [docs/machine-plan-pl.md](docs/machine-plan-pl.md) (Polish).
