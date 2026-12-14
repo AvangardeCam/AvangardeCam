@@ -546,15 +546,21 @@ def _tilted_block(job):
     """The block as a mesh in the default zero point's coordinates when it
     is no box there (its own zero point at an odd angle to the default
     one: the program's stock is the box around it); else None."""
-    import numpy as np
-
-    from avangardecam.model import start_stock
-
     block = _json(job, _BLOCK)
     own, default = stock_zero(job), default_zero(job)
     if not block or cam.stock(job) is None or _along(own, default):
         return None
-    (x0, y0, z0, x1, y1, z1), seen = block, default.inverse().multiply(own)
+    return block_mesh(block, default.inverse().multiply(own))
+
+
+def block_mesh(block, place):
+    """A block (x0, y0, z0, x1, y1, z1) moved by place, as a
+    model.start_stock.Mesh."""
+    import numpy as np
+
+    from avangardecam.model import start_stock
+
+    (x0, y0, z0, x1, y1, z1), seen = block, place
     corners = [seen.multVec(FreeCAD.Vector(x, y, z)) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
     triangles = [
         (0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4),

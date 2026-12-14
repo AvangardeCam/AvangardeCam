@@ -516,8 +516,8 @@ def blocks(fixture, stock, bands=None):
             box = _box(u0, u1, v0, v1, seat, seat + vise.jaw_height_mm, fixture.along, shift)
             result.append(Block(index, j, "jaw", box))
             if soft is not None:  # in front of the jaw, the part's shape cut out; no parallel
-                for v0, v1, z0, z1 in soft_jaws.pieces(soft, 1 if j == FIXED else -1):
-                    box = _box(u0, u1, v0, v1, z0 + vise.shift_z_mm, z1 + vise.shift_z_mm, fixture.along, shift)
+                for a, b, v0, v1, z0, z1 in soft_jaws.pieces(soft, 1 if j == FIXED else -1, u0, u1):
+                    box = _box(a, b, v0, v1, z0 + vise.shift_z_mm, z1 + vise.shift_z_mm, fixture.along, shift)
                     result.append(Block(index, j, "soft jaw", box))
             if vise.kind != NC:
                 v0, v1 = sorted((jaw_end, body_end))

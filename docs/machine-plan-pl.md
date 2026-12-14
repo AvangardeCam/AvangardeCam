@@ -91,8 +91,9 @@ obrót 90°/180°).
 3. **Detal w imadle:**
    **Detal pod kątem zrobiony (14.12.2026):** kąt daje zero setupu (Snap-0-Point / Next setup na skośnej
    ścianie), imadło dalej snapuje się do stocka, a miękkie szczęki („Soft jaws cut to the part”) mają
-   wycięty przekrój detalu wzdłuż szczęk (pasy 0,5 mm), liczony z prawdziwego stocka (z poprzedniego
-   setupu albo z pliku). Dalej w tym etapie: reguły mocowania (snap luźnej szczęki, listwy, błąd przy skosie), wysunięcie jako
+   wycięty kształt detalu (komórki 0,5 mm w górę i 1 mm wzdłuż szczęk: V wzdłuż szczęk dla pręta
+   obróconego wokół nich, kieszeń obrysu w czole szczęki dla płytki obróconej w drugą stronę), liczony
+   z prawdziwego stocka (z poprzedniego setupu, z pliku albo blok stocka obrócony z zerem). Dalej w tym etapie: reguły mocowania (snap luźnej szczęki, listwy, błąd przy skosie), wysunięcie jako
    zamiar, Manipulate detail, preset wyliczony z łańcucha. Imadło przestaje być układane wokół stocka.
 4. **Kolizje:** ruchy maszyny przeniesione do osi maszyny i sprawdzone z wyposażeniem i stołem w Play
    i Verify.

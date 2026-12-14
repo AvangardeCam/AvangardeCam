@@ -47,11 +47,14 @@ class TestSoftJaws(unittest.TestCase):
         points, triangles = bar_turned()
         stock = bounds_of(points)
         bands = soft_jaws.mesh_bands(points, triangles, True, stock.z_min, stock.z_min + 10.0, band=1.0)
-        self.assertEqual(len(bands), 10)
+        self.assertEqual(len(bands), 10, "the same along the whole bar: one band for each height")
         for b in bands:
             h = b.z_max - stock.z_min  # the widest in the band: at its top
-            self.assertAlmostEqual(b.high, h, places=6)
-            self.assertAlmostEqual(b.low, -h, places=6)
+            self.assertAlmostEqual(b.high, h, delta=soft_jaws.ROUND_MM + 1e-9)
+            self.assertGreaterEqual(b.high, h)
+            self.assertAlmostEqual(b.low, -h, delta=soft_jaws.ROUND_MM + 1e-9)
+            self.assertAlmostEqual(b.u_min, 0.0)
+            self.assertAlmostEqual(b.u_max, 80.0)
         self.assertEqual(soft_jaws.mesh_bands(points, triangles, True, stock.z_max + 1.0, stock.z_max + 5.0), ())
 
     def test_cut_follows_the_part(self):
@@ -68,16 +71,52 @@ class TestSoftJaws(unittest.TestCase):
         self.assertAlmostEqual(found.top, stock.z_min + found.held)
         self.assertAlmostEqual(found.top - found.bottom, 30.0)
         self.assertEqual(found.thickness, 25.0)
-        fixed = soft_jaws.pieces(found, 1)
-        self.assertAlmostEqual(fixed[0][0], 1.0)  # under the part: whole, from the gap
-        self.assertAlmostEqual(fixed[0][2], found.bottom)
-        self.assertAlmostEqual(fixed[0][3], stock.z_min + 1.0, delta=0.5)  # until the part is wider than the gap
-        self.assertAlmostEqual(fixed[-1][0], found.held, delta=soft_jaws.BAND_MM)  # at the top the V as wide as the part
-        self.assertAlmostEqual(fixed[-1][1], 26.0)
-        self.assertAlmostEqual(fixed[-1][3], found.top)
-        moving = soft_jaws.pieces(found, -1)
-        self.assertAlmostEqual(moving[-1][1], -found.held, delta=soft_jaws.BAND_MM)
-        self.assertAlmostEqual(moving[-1][0], -26.0)
+        fixed = soft_jaws.pieces(found, 1, -20.0, 100.0)  # a jaw longer than the bar
+        self.assertEqual(fixed[0][:2], (-20.0, 100.0))
+        self.assertAlmostEqual(fixed[0][2], 1.0)  # under the part: whole, from the gap
+        self.assertAlmostEqual(fixed[0][4], found.bottom)
+        self.assertAlmostEqual(fixed[0][5], stock.z_min + 1.0, delta=0.5)  # until the part is wider than the gap
+        top = [p for p in fixed if abs(p[5] - found.top) < 1e-9]
+        cut = next(p for p in top if p[2] > 1.0)
+        self.assertEqual(cut[:2], (0.0, 80.0), "the V only where the bar is")
+        self.assertAlmostEqual(cut[2], found.held, delta=soft_jaws.BAND_MM)  # at the top the V as wide as the part
+        self.assertAlmostEqual(cut[3], 26.0)
+        self.assertEqual(sorted(p[:3] for p in top if p is not cut), [(-20.0, 0.0, 1.0), (80.0, 100.0, 1.0)])
+        moving = soft_jaws.pieces(found, -1, -20.0, 100.0)
+        cut = next(p for p in moving if abs(p[5] - found.top) < 1e-9 and p[3] < -1.0)
+        self.assertAlmostEqual(cut[3], -found.held, delta=soft_jaws.BAND_MM)
+        self.assertAlmostEqual(cut[2], -26.0)
+
+    def test_plate_turned_in_the_jaws_face(self):
+        """A plate 70 x 10 x 40 turned 45° about Y, clamped across Y on its
+        flat sides (user 2026-12-14): the section across the jaws is the
+        same everywhere, so the cut is a pocket of the plate's outline in
+        each jaw's face, as deep as the plate is wider than the gap."""
+        corners = np.array([(x, y, z) for x in (-35.0, 35.0) for y in (-5.0, 5.0) for z in (-20.0, 20.0)])
+        a = math.radians(45.0)
+        turn = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
+        points = corners @ turn.T
+        stock = bounds_of(points)
+        soft = soft_jaws.SoftJaws(thickness_mm=25.0, height_mm=40.0, gap_mm=2.0, held_mm=20.0)
+        bands = soft_jaws.mesh_bands(points, _BOX_TRIANGLES, True, stock.z_min, stock.z_min + 20.0)
+        found = soft_jaws.layout(soft, stock, True, bands)
+        self.assertAlmostEqual(found.thickness, 25.0)
+        fixed = soft_jaws.pieces(found, 1, -62.5, 62.5)
+        cut = [p for p in fixed if p[2] > 1.5]
+        self.assertTrue(cut)
+        self.assertTrue(all(abs(p[2] - 5.0) <= soft_jaws.ROUND_MM + 1e-9 for p in cut), "5 deep: the plate's side")
+        # a V-shaped pocket: its corner (the plate's lowest) at the bottom, wider up
+        lowest = min(cut, key=lambda p: p[4])
+        self.assertLess(lowest[1] - lowest[0], 3.0)
+        widest = max(p[1] - p[0] for p in cut)
+        self.assertGreater(widest, 30.0)
+        self.assertLess(widest, 125.0, "a pocket, not the jaw's whole length")
+        # nothing of the jaw where the plate is
+        for p in fixed:
+            mid_u, mid_z = (p[0] + p[1]) / 2.0, (p[4] + p[5]) / 2.0
+            local = np.array([mid_u, 0.0, mid_z]) @ turn  # back on the plate's own axes
+            if abs(local[0]) < 34.0 and abs(local[2]) < 19.0:
+                self.assertGreaterEqual(p[2], 5.0 - 1e-9)
 
     def test_made_thicker_and_higher_for_the_part(self):
         stock = Bounds(0.0, 0.0, -20.0, 80.0, 70.0, 0.0)
@@ -149,6 +188,33 @@ class TestSoftJawsEngine(unittest.TestCase):
 
     def tearDown(self):
         FreeCAD.closeDocument(self.doc.Name)
+
+    def test_plate_on_a_zero_point_turned_45(self):
+        """A plain box stock on a zero point turned 45° about Y (the user's
+        45.FCStd): the jaws are cut to the block as it lies, not to
+        FreeCAD's box around it."""
+        import Part
+
+        from avangardecam.engine import fixtures as engine_fixtures
+        from avangardecam.engine import move_zero
+
+        doc = FreeCAD.newDocument("AvangardeCamSoftPlate")
+        self.addCleanup(FreeCAD.closeDocument, doc.Name)
+        plate = doc.addObject("Part::Feature", "Plate")
+        plate.Shape = Part.makeBox(70, 10, 40, FreeCAD.Vector(-35, -5, 0))
+        doc.recompute()
+        job = self.cam.ensure_job(doc, [plate])
+        move_zero.move(job, (0.0, 0.0, 0.0), (0.0, 45.0, 0.0))
+        soft = soft_jaws.SoftJaws(thickness_mm=25.0, height_mm=40.0, gap_mm=2.0, held_mm=20.0)
+        fixture = fixtures.Fixture((replace(fixtures.nc_vise(), soft=soft),))
+        engine_fixtures.set_fixture(job, fixture)
+        bands = engine_fixtures.section(job, fixture)
+        self.assertTrue(bands)
+        self.assertGreater(len({(b.u_min, b.u_max) for b in bands}), 10, "the block's outline, band by band")
+        cut = [b.bounds for b in engine_fixtures.blocks(job) if b.part == "soft jaw" and b.jaw == fixtures.FIXED]
+        pocket = [c for c in cut if c.y_min > 2.0]
+        self.assertTrue(pocket)
+        self.assertLess(max(c.x_max - c.x_min for c in pocket), 120.0)
 
     def test_cut_at_45(self):
         from avangardecam.engine import fixtures as engine_fixtures
