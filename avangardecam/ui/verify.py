@@ -259,7 +259,7 @@ class VerifyWindow(QtWidgets.QDialog):
             prepared = engine_verify.prepare(self.job, postprocessors.last())
             from avangardecam.ui import fixture_crashes
 
-            self._fixture = fixture_crashes.verify_check(self.job, prepared)  # the vises, the table
+            obstacles = fixture_crashes.verify_obstacles(self.job)  # the vises, the table
         except Exception as exc:  # ProjectError and what FreeCAD raises, shown in the window
             state.update(done=True, error=exc)
             self._poll()
@@ -268,6 +268,7 @@ class VerifyWindow(QtWidgets.QDialog):
         def work():
             try:
                 state["result"] = engine_verify.run(prepared, cells, progress=lambda text: state.update(step=text))
+                state["fixture"] = fixture_crashes.verify_check(obstacles, prepared)
             except Exception as exc:  # shown in the window, the thread must not die silently
                 state["error"] = exc
             state["done"] = True
@@ -293,7 +294,7 @@ class VerifyWindow(QtWidgets.QDialog):
         self.step.setText(tr("Done"))
         from avangardecam.ui import fixture_crashes
 
-        self.report.setHtml(fixture_crashes.verify_html(getattr(self, "_fixture", None)) + report_html(self.result))
+        self.report.setHtml(fixture_crashes.verify_html(state.get("fixture")) + report_html(self.result))
         self.export_button.setEnabled(True)
         show(self.job, self.result)
 

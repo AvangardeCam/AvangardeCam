@@ -18,7 +18,7 @@ from avangardecam.model.stock import Bounds
 from avangardecam.model.tools import Tool
 
 JAW = Bounds(0.0, 0.0, -40.0, 100.0, 14.0, 0.0)  # its top at Z0, its face at Y0
-CUTTER = crashes.Reach(5.0, 50.0)  # Ø10, 50 long
+CUTTER = (crashes.Band(0.0, 50.0, 5.0),)  # Ø10, 50 long
 
 
 class TestFixtureCrashesModel(unittest.TestCase):
@@ -64,11 +64,36 @@ class TestFixtureCrashesModel(unittest.TestCase):
         self.assertEqual((hit.operation, hit.move, hit.obstacle, hit.moves), (0, 1, "Vise, fixed jaw", 2))
         self.assertEqual(hit.start, (-20, 7, -5))
 
-    def test_reach(self):
-        tool = Tool("T1", "Endmill", 10.0, cutting_length_mm=20.0, length_mm=60.0, shank_diameter_mm=12.0)
-        self.assertEqual(crashes.reach(tool), crashes.Reach(6.0, 60.0))
-        self.assertEqual(crashes.reach(Tool("T2", "Endmill", 6.0, cutting_length_mm=10.0)), crashes.Reach(3.0, 22.0))
-        self.assertEqual(crashes.reach(Tool("T3", "Endmill", 6.0)), crashes.Reach(3.0, 30.0))
+    def test_the_simulations_tool(self):
+        """The bands of the tool as the simulation has it: the cutting part,
+        the shank up to the tool's length; a ball end in BAND_SPLIT bands."""
+        from avangardecam.model import crashes as model_crashes
+        from avangardecam.model import verify
+
+        def bands(tool):
+            return crashes.bands(verify.stock_tool(tool), model_crashes.shank_tool(tool))
+
+        end_mill = Tool("T1", "Endmill", 10.0, cutting_length_mm=20.0, length_mm=60.0, shank_diameter_mm=12.0)
+        self.assertEqual(bands(end_mill), (crashes.Band(0.0, 20.0, 5.0), crashes.Band(20.0, 60.0, 6.0)))
+        self.assertEqual(bands(Tool("T2", "Endmill", 6.0, cutting_length_mm=10.0)), (crashes.Band(0.0, 10.0, 3.0), crashes.Band(10.0, 22.0, 3.0)))  # fmt: skip
+        ball = bands(Tool("T3", "Ballend", 10.0, cutting_length_mm=20.0, length_mm=50.0))
+        self.assertEqual(len(ball), crashes.BAND_SPLIT + 2)
+        self.assertLess(ball[0].radius, 5.0)
+        self.assertAlmostEqual(ball[crashes.BAND_SPLIT - 1].radius, 5.0)
+        # a shank wider than the cutter, its tip under the jaw's top: the shank above the jaw's top misses it
+        narrow = (crashes.Band(0.0, 10.0, 2.0), crashes.Band(10.0, 50.0, 8.0))
+        self.assertFalse(self.into((-20, -3, -5), (120, -3, -5), narrow), "only the cutter at the jaw's height, beside it")
+        self.assertTrue(self.into((-20, -3, -15), (120, -3, -15), narrow), "the wide shank down at the jaw")
+
+    def test_checker(self):
+        """As it plays: each operation and obstacle once."""
+        jaw = crashes.Obstacle("Vise, fixed jaw", JAW)
+        checker = crashes.Checker([jaw])
+        self.assertEqual(checker.check(0, CUTTER, [(0, [(-20, 7, 10), (-20, 7, 5)])]), [])
+        found = checker.check(0, CUTTER, [(1, [(-20, 7, -5), (120, 7, -5)])])
+        self.assertEqual([(h.move, h.obstacle) for h in found], [(1, "Vise, fixed jaw")])
+        self.assertEqual(checker.check(0, CUTTER, [(2, [(120, 7, -5), (-20, 7, -5)])]), [], "found once")
+        self.assertEqual(len(checker.check(1, CUTTER, [(3, [(120, 7, -5), (-20, 7, -5)])])), 1, "another operation")
 
 
 @unittest.skipIf(FreeCAD is None, "needs FreeCAD (run inside FreeCADCmd)")
@@ -121,11 +146,13 @@ class TestFixtureCrashesEngine(unittest.TestCase):
         hits, tilted = self.checked()
         self.assertEqual(tilted, [])
         self.assertEqual(sorted(h.obstacle for h in hits), ["Vise, fixed jaw", "Vise, moving jaw"])
-        # Play finds them too
+        # Play finds them too, as it plays: none before the facing starts
         prepared = playback.prepare(self.job)
-        found = fixture_crashes.obstacles(self.job, None)
-        self.assertEqual(sorted(h.obstacle for h in fixture_crashes.play_hits(prepared.timeline, prepared.tools, found)),
-                         ["Vise, fixed jaw", "Vise, moving jaw"])  # fmt: skip
+        checker = fixture_crashes.PlayChecker(prepared.timeline, prepared.tools, fixture_crashes.obstacles(self.job, None))
+        self.assertEqual(checker.upto(0.0), [])
+        found = checker.upto(prepared.timeline.total_s)
+        self.assertEqual(sorted(h.obstacle for h, _step in found), ["Vise, fixed jaw", "Vise, moving jaw"])
+        self.assertEqual(checker.upto(prepared.timeline.total_s), [], "found once")
         # turned off: nothing
         fixtures.set_fixture(self.job, replace(tall, on=False))
         self.assertEqual(self.checked(), ([], []))

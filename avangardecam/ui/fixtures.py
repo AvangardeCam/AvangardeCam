@@ -54,8 +54,8 @@ MANUAL = (
     "side (the vise moved to give it), and changes its size. On a jaw: Edit jaw... moves that jaw alone "
     "(its body and parallel go with it) and changes its parallel.\n\nWhile the fixture is on, Verify and Play "
     "check the tool against it, and against the machine's table when that is on too: every move, rapid or "
-    "cutting, with the tool as a cylinder as wide as its widest part and as long as the tool (its holder is not "
-    "checked). A tool turned off the Z axis is not checked."
+    "cutting, with the tool as the simulation has it, up to its length (its holder is not checked). Play finds "
+    "them as it plays, like its other crashes. A tool turned off the Z axis is not checked."
 )
 
 
@@ -674,7 +674,7 @@ def view(job, vise, jaw):
     from avangardecam.ui import details
 
     fixture = engine.fixture_of(job)
-    note = tr("Right click on it in the list to change it or turn it off. Verify and Play check the tool against it while it is on (the tool as a cylinder as long as the tool, without its holder).")  # fmt: skip
+    note = tr("Right click on it in the list to change it or turn it off. Verify and Play check the tool against it while it is on (the tool up to its length, without its holder).")  # fmt: skip
     if vise is None:
         result = details.DetailsView(tr(model.fixture_name(fixture)), note)
         result.add_row(tr("Setup"), job.Label)

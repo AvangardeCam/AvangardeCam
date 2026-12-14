@@ -501,8 +501,10 @@ class SimulationWindow(QtWidgets.QMainWindow):
         self.crashes = []  # model.playback_stock.PlayedCrash found so far, in time order
         from avangardecam.ui import fixture_crashes
 
-        # into the fixture: known before it plays, among the crashes from the start
-        self.fixture_crashes, self.obstacles = fixture_crashes.played(job, prepared)
+        # into the fixture: found as it plays, like the material's crashes
+        self.fixture_player = fixture_crashes.Player(job, prepared)
+        self.fixture_crashes = []
+        self.obstacles = self.fixture_player.obstacles
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(_FRAME_MS)
         self.timer.timeout.connect(self._tick)
@@ -778,7 +780,10 @@ class SimulationWindow(QtWidgets.QMainWindow):
     def _take_crashes(self):
         """The crashes the stock found since, shown; while it plays it
         stops at the first new one, at the end of its block."""
-        if self.material is None or len(self.material.crashes) + len(self.fixture_crashes) == len(self.crashes):
+        if self.material is None:
+            return
+        self.fixture_crashes += self.fixture_player.upto(self.material.t)
+        if len(self.material.crashes) + len(self.fixture_crashes) == len(self.crashes):
             return
         from avangardecam.ui import fixture_crashes
 

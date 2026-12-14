@@ -16,7 +16,7 @@ COLOR = (0.23, 0.39, 0.54)  # its boxes in Play's window
 
 class FixtureCrash(NamedTuple):
     """A crash into the fixture on Play's time line, like
-    model.playback_stock.PlayedCrash (known before it is played)."""
+    model.playback_stock.PlayedCrash (found as it is played)."""
 
     kind: str  # KIND + the obstacle's name
     segment: int
@@ -26,7 +26,6 @@ class FixtureCrash(NamedTuple):
     step: int
     line: Optional[int]
     obstacle: str
-    moves: int
 
 
 def _obstacles(job):
@@ -45,10 +44,15 @@ class Checked(NamedTuple):
     table: bool  # the table among the obstacles
 
 
-def verify_check(job, prepared):
-    """What Verify's operations (engine.verify.Prepared) run into; None
-    when the setup has no fixture turned on. Reads FreeCAD: in its thread."""
-    found = _obstacles(job)
+def verify_obstacles(job):
+    """What Verify checks the tool against: reads FreeCAD, in its thread."""
+    return _obstacles(job)
+
+
+def verify_check(found, prepared):
+    """What Verify's operations (engine.verify.Prepared) run into of found
+    (verify_obstacles); None without obstacles. Needs no FreeCAD: in
+    Verify's thread, with the cutting."""
     if not found:
         return None
     hits, tilted = engine.verify_hits(prepared.planned, found)
@@ -85,21 +89,26 @@ def verify_html(checked):
 # -- Play --------------------------------------------------------------------------
 
 
-def played(job, prepared):
-    """(the crashes into the fixture on Play's time line, FixtureCrash in
-    time order; the obstacles, to draw) for engine.playback.Prepared."""
-    found = _obstacles(job)
-    if not found:
-        return [], []
-    timeline = prepared.timeline
-    result = []
-    for hit in engine.play_hits(timeline, prepared.tools, found):
-        segment = hit.move
-        step = engine.step_of(timeline, segment)
-        start = float(timeline.starts[segment])
-        end = start + float(timeline.durations[segment])
-        result.append(FixtureCrash(KIND + hit.obstacle, segment, 0.0, start, end, step, timeline.steps[step].line, hit.obstacle, hit.moves))  # fmt: skip
-    return sorted(result, key=lambda c: (c.segment, c.kind)), found
+class Player:
+    """The fixture checked as Play plays (engine.fixture_crashes.PlayChecker)."""
+
+    def __init__(self, job, prepared):
+        self.timeline = prepared.timeline
+        self.checker = engine.PlayChecker(prepared.timeline, prepared.tools, _obstacles(job))
+
+    @property
+    def obstacles(self):
+        return self.checker.obstacles
+
+    def upto(self, t):
+        """The crashes into the fixture found among the moves started by t (FixtureCrash)."""
+        line = self.timeline
+        result = []
+        for hit, step in self.checker.upto(t):
+            start = float(line.starts[hit.move])
+            end = start + float(line.durations[hit.move])
+            result.append(FixtureCrash(KIND + hit.obstacle, hit.move, 0.0, start, end, step, line.steps[step].line, hit.obstacle))  # fmt: skip
+        return result
 
 
 def merged(played_crashes, fixture_crashes):

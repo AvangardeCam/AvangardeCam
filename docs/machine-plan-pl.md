@@ -94,7 +94,7 @@ obrót 90°/180°).
    i Verify.
    **Zaczęte (14.12.2026, user: „imadła i maszyna dopiero, jeśli ktoś je włączy”):** Fixture można
    wyłączyć (Turn off), a stół włączyć w oknie Fixture (domyślnie wyłączony). Przy włączonym Fixture
-   Verify i Play sprawdzają narzędzie (walec na całą długość narzędzia, bez oprawki) z bryłami imadeł i
+   Verify i Play sprawdzają narzędzie (model narzędzia z symulacji do pełnej długości, bez oprawki; Play w trakcie odtwarzania) z bryłami imadeł i
    stołu, na razie w osiach setupu (`fixture_crashes.py`). Tylko narzędzie wzdłuż Z.
 5. **Później:** przesuwanie imadła razem z detalem (ptaszek „move with stock”, schowany do tego czasu),
    kilka detali i kilka imadeł naraz, inne wyposażenie (opór stały, płyta, kostka), 5 osi (wyposażenie

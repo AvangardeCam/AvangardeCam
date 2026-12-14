@@ -5,13 +5,15 @@ Verify and Play (model.fixture_crashes): only when the fixture is turned
 on, the table only when it is turned on too. What it needs from FreeCAD
 is read in obstacles(); the rest takes what Verify and Play prepared."""
 
-import bisect
+import numpy as np
 
 from avangardecam.engine import fixtures
 from avangardecam.engine import machine_table
+from avangardecam.model import crashes as model_crashes
 from avangardecam.model import fixture_crashes as model
 from avangardecam.model import fixtures as model_fixtures
 from avangardecam.model import op_zero, tilted
+from avangardecam.model import verify as model_verify
 
 TABLE = "Machine table"
 
@@ -41,12 +43,11 @@ def obstacles(job, machine):
 # -- Verify -------------------------------------------------------------------------
 
 
-def _planned_reach(planned):
-    tool = planned.operation.tool
-    radius, length = tool.radius, tool.length
-    if planned.shank is not None:
-        radius, length = max(radius, planned.shank.radius), max(length, planned.shank.length)
-    return model.Reach(radius, length)
+def tool_bands(tool):
+    """The bands of a tool (model.tools.Tool) as the simulation has it, or ()."""
+    if tool is None or not tool.diameter_mm:
+        return ()
+    return model.bands(model_verify.stock_tool(tool), model_crashes.shank_tool(tool))
 
 
 def _stock_points(move):
@@ -69,7 +70,7 @@ def verify_hits(planned, found):
             tilted_ops.append(p.label)
             continue
         moves = [(k, _stock_points(m)) for k, m in enumerate(p.operation.moves)]
-        operations.append((index, _planned_reach(p), moves))
+        operations.append((index, model.bands(p.operation.tool, p.shank), moves))
     return model.hits(operations, found), tilted_ops
 
 
@@ -84,28 +85,50 @@ def _segment_points(segment, zero):
     return [tilted.point(zero, p) for p in points]
 
 
-def play_hits(timeline, tools, found):
-    """What the segments of Play's time line (model.playback.Timeline) run
-    into of found; tools: model.tools.Tool by number. Hits by segment:
-    Hit.move is the index of the segment (its first)."""
-    if not found:
-        return []
-    operations = {}
-    for step in timeline.steps:
-        if not step.count:
-            continue
-        tool = tools.get(step.tool.number)
-        entry = operations.setdefault(step.operation, [model.reach(tool) if tool else None, []])
-        for i in range(step.first, step.first + step.count):
-            zero = timeline.zero_of[i]
-            if not op_zero.is_level(zero):
-                continue
-            entry[1].append((i, _segment_points(timeline.segments[i], zero)))
-    return model.hits([(op, tool, moves) for op, (tool, moves) in sorted(operations.items())], found)
+class PlayChecker:
+    """Play's segments (model.playback.Timeline) checked against found as
+    they are played (upto), like the material it cuts: nothing worked out
+    before. tools: model.tools.Tool by number."""
 
+    def __init__(self, timeline, tools, found):
+        self.timeline = timeline
+        self.tools = tools
+        self.checker = model.Checker(found)
+        self.done = 0  # the segments checked
+        self.step_of = np.zeros(len(timeline.segments), dtype=np.int64)  # the step of each segment
+        for k, step in enumerate(timeline.steps):
+            if step.count:
+                self.step_of[step.first : step.first + step.count] = k
+        self._bands = {}
 
-def step_of(timeline, segment):
-    """The step (index) a segment belongs to."""
-    moving = [k for k, s in enumerate(timeline.steps) if s.count]
-    firsts = [timeline.steps[k].first for k in moving]
-    return moving[max(bisect.bisect_right(firsts, segment) - 1, 0)]
+    @property
+    def obstacles(self):
+        return self.checker.obstacles
+
+    def _tool(self, number):
+        if number not in self._bands:
+            self._bands[number] = tool_bands(self.tools.get(number))
+        return self._bands[number]
+
+    def upto(self, t):
+        """New hits among the segments the tool has started by time t (all
+        at the end): (Hit, its step), Hit.move the segment."""
+        line = self.timeline
+        if not self.obstacles or self.done >= len(line.segments):
+            return []
+        end = len(line.segments) if t >= line.total_s - 1e-9 else int(np.searchsorted(line.starts, t, side="left"))
+        result = []
+        i = self.done
+        while i < end:
+            step = line.steps[self.step_of[i]]
+            j = min(end, step.first + step.count) if step.count else i + 1
+            moves = []
+            for k in range(i, j):
+                zero = line.zero_of[k]
+                if op_zero.is_level(zero):
+                    moves.append((k, _segment_points(line.segments[k], zero)))
+            for hit in self.checker.check(step.operation, self._tool(step.tool.number), moves):
+                result.append((hit, int(self.step_of[hit.move])))
+            i = j
+        self.done = max(self.done, end)
+        return result

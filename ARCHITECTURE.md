@@ -151,11 +151,15 @@ list shows Fixture > Vise > Fixed jaw, Moving jaw under the setup, and a right c
 fixture, one vise (moved, its size) or one jaw (moved with its body and parallel, its parallel).
 The fixture can be turned off (kept, neither drawn nor checked) and the machine's table turned on
 under it (off at first). While the fixture is on, Verify and Play check the tool against its boxes
-and the table's (`model/engine/ui fixture_crashes.py`): every move, rapid or cutting, the tool as a
-cylinder as wide as its widest part and as long as the whole tool (its holder not checked), swept
-along the move (arcs as chords within 0.01 mm) and into a box by more than 0.01 mm. Verify reports
-the first move of each operation into each part; Play knows them before it plays (on the time
-bar, the blocks marked, the crash button) and draws the vises as edges. Only for a tool along Z.
+and the table's (`model/engine/ui fixture_crashes.py`): every move, rapid or cutting, with the
+simulation's own tool (`model.verify.stock_tool` and `model.crashes.shank_tool`) taken as cylinders
+one above the other, each piece of its profile as wide as at its top (a rounded or pointed piece in
+four), swept along the move (arcs as chords within 0.01 mm) and into a box by more than 0.01 mm; the
+holder is not checked. Geometry only, no material: a move whose box misses an obstacle's is not
+looked at further (200 000 moves against 12 boxes: 0.16 s). Verify checks all the moves in its own
+thread and reports the first move of each operation into each part; Play checks the moves as it
+plays them (`PlayChecker`), like the material it cuts, shows them as its other crashes (time bar,
+blocks, crash button) and draws the vises as edges. Only for a tool along Z.
 Under the fixture the machine's table is drawn (`model/engine/ui machine_table.py`, stage 1 of the
 plan below): the machine is the one of the postprocessor chosen last, known by its table (size,
 T-slots) and one datum, the middle of the table's top in the machine's zero (REF), measured once on

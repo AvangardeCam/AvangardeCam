@@ -5,12 +5,19 @@
 
 The obstacles are boxes (the vises' parts as model.fixtures lays them,
 the table's as model.machine_table does) in the setup's coordinates. The
-tool is a cylinder standing on its tip, as wide as its widest part
-(cutting part, neck or shank) and as long as the whole tool (reach): what
-it runs into with its holder above that is not found. Every move counts,
+tool is the simulation's (model.verify.stock_tool, model.crashes.shank_tool:
+the cutting part, the neck and the shank up to the tool's length), taken
+as cylinders one above the other (bands): each piece of its profile, a
+rounded or pointed one in BAND_SPLIT, each as wide as at its top. What it
+runs into with its holder above that is not found. Every move counts,
 rapid or cutting: a tool milling a jaw is a crash too. A move runs into a
-box when the cylinder swept along it goes into the box by more than
-DEPTH_MM (a tool running past a jaw at its face does not).
+box when a band swept along it goes into the box by more than DEPTH_MM (a
+tool running past a jaw at its face does not).
+
+It is geometry only (the moves against a few boxes, no material): a move
+whose box (with the tool round it) misses an obstacle's is not looked at
+further. Play checks the moves as it plays them (Checker), like the
+material it cuts; Verify all of them.
 
 Only moves along Z (a zero point not tilted): a tilted tool is not
 checked (checked()).
@@ -25,7 +32,7 @@ import numpy as np
 
 DEPTH_MM = 0.01  # into a box by less: touching it
 SAG_MM = 0.01  # an arc's chords stay this close to it
-DEFAULT_LENGTH_DIAMETERS = 5.0  # a tool whose length is not known
+BAND_SPLIT = 4  # bands of a rounded or pointed piece of the tool
 _SAME = 1e-9
 
 
@@ -34,9 +41,12 @@ class Obstacle(NamedTuple):
     bounds: object  # model.stock.Bounds
 
 
-class Reach(NamedTuple):
+class Band(NamedTuple):
+    """A cylinder of the tool, from z0 to z1 over its tip."""
+
+    z0: float
+    z1: float
     radius: float
-    length: float  # from the tip up
 
 
 class Hit(NamedTuple):
@@ -50,13 +60,22 @@ class Hit(NamedTuple):
     moves: int  # how many of its moves run into it
 
 
-def reach(tool):
-    """The cylinder of a tool (model.tools.Tool) as checked: its widest
-    part, its whole length (DEFAULT_LENGTH_DIAMETERS without one known)."""
-    d = tool.diameter_mm or 0.0
-    widest = max(d, tool.shank_diameter_mm or 0.0, tool.neck_diameter_mm or 0.0)
-    length = tool.length_mm or (tool.cutting_length_mm and tool.cutting_length_mm + 2.0 * d) or DEFAULT_LENGTH_DIAMETERS * d
-    return Reach(widest / 2.0, max(length, 0.0))
+def bands(*tools):
+    """The bands of stocklab tools one above the other (the cutting part,
+    its shank; None left out)."""
+    result = []
+    for tool in tools:
+        if tool is None:
+            continue
+        for part in tool.parts:
+            for piece in part.pieces:
+                n = 1 if getattr(piece, "slope", None) == 0.0 else BAND_SPLIT
+                for k in range(n):
+                    z0 = piece.h0 + (piece.h1 - piece.h0) * k / n
+                    z1 = piece.h0 + (piece.h1 - piece.h0) * (k + 1) / n
+                    if z1 - z0 > _SAME:
+                        result.append(Band(float(z0), float(z1), float(max(piece.radius(z0), piece.radius(z1)))))
+    return tuple(result)
 
 
 def arc_points(start, end, centre, ccw):
@@ -129,52 +148,92 @@ def _segment_rect(ax, ay, bx, by, x0, y0, x1, y1):
     return np.where(crossing, 0.0, far)
 
 
-def into(starts, ends, tool, bounds):
-    """Which of the tool's straight moves (its tip from starts to ends,
-    (n, 3)) run into a box (model.stock.Bounds): a bool array."""
-    starts = np.asarray(starts, dtype=float).reshape(-1, 3)
-    ends = np.asarray(ends, dtype=float).reshape(-1, 3)
-    if not len(starts):
-        return np.zeros(0, dtype=bool)
+def _band_into(starts, ends, band, bounds):
     d = ends - starts
-    # the tip low enough for the tool to be in the box's height, by more than DEPTH_MM
-    t0, t1 = _clip(starts[:, 2], d[:, 2], bounds.z_min - tool.length + DEPTH_MM, bounds.z_max - DEPTH_MM,
+    # the tip where the band is in the box's height, by more than DEPTH_MM
+    t0, t1 = _clip(starts[:, 2], d[:, 2], bounds.z_min - band.z1 + DEPTH_MM, bounds.z_max - band.z0 - DEPTH_MM,
                    np.zeros(len(starts)), np.ones(len(starts)))  # fmt: skip
     low = t0 <= t1
     a = starts + d * np.where(low, t0, 0.0)[:, None]
     b = starts + d * np.where(low, t1, 0.0)[:, None]
     near = _segment_rect(a[:, 0], a[:, 1], b[:, 0], b[:, 1], bounds.x_min, bounds.y_min, bounds.x_max, bounds.y_max)
-    # into the box by DEPTH_MM: closer than the radius, or crossing it (the box at least that wide)
-    return low & (near < tool.radius - DEPTH_MM) | low & (near <= 0.0) & (tool.radius < DEPTH_MM)
+    # into the box by DEPTH_MM: closer than the radius, or crossing it
+    return low & ((near < band.radius - DEPTH_MM) | (near <= 0.0))
+
+
+def into(starts, ends, tool_bands, bounds):
+    """Which of the tool's straight moves (its tip from starts to ends,
+    (n, 3)) run into a box (model.stock.Bounds): a bool array."""
+    starts = np.asarray(starts, dtype=float).reshape(-1, 3)
+    ends = np.asarray(ends, dtype=float).reshape(-1, 3)
+    result = np.zeros(len(starts), dtype=bool)
+    if not len(starts) or not tool_bands:
+        return result
+    r = max(band.radius for band in tool_bands)
+    z0 = min(band.z0 for band in tool_bands)
+    z1 = max(band.z1 for band in tool_bands)
+    lo, hi = np.minimum(starts, ends), np.maximum(starts, ends)
+    near = ((lo[:, 0] < bounds.x_max + r) & (hi[:, 0] > bounds.x_min - r) & (lo[:, 1] < bounds.y_max + r)
+            & (hi[:, 1] > bounds.y_min - r) & (lo[:, 2] + z0 < bounds.z_max) & (hi[:, 2] + z1 > bounds.z_min))  # fmt: skip
+    k = np.nonzero(near)[0]
+    if not len(k):
+        return result
+    for band in tool_bands:
+        result[k] |= _band_into(starts[k], ends[k], band, bounds)
+    return result
+
+
+def _operation_hits(index, tool_bands, moves, obstacles):
+    if not tool_bands or not moves:
+        return []
+    owners, starts, ends = [], [], []
+    for move, points in moves:
+        for p, q in zip(points[:-1], points[1:]):
+            owners.append(move)
+            starts.append(p)
+            ends.append(q)
+    if not owners:
+        return []
+    owners = np.array(owners)
+    starts, ends = np.array(starts, dtype=float), np.array(ends, dtype=float)
+    found = []
+    for obstacle in obstacles:
+        inside = into(starts, ends, tool_bands, obstacle.bounds)
+        if not inside.any():
+            continue
+        k = int(np.argmax(inside))
+        first = int(owners[k])
+        points = next(points for move, points in moves if move == first)
+        found.append(Hit(index, first, tuple(points[0]), tuple(points[-1]), obstacle.name, len(set(owners[inside].tolist()))))
+    return sorted(found, key=lambda h: h.move)
 
 
 def hits(operations, obstacles):
-    """What the operations run into. operations: (index, reach, moves) with
-    moves a list of (index, polyline points of the tip, in the setup's
-    coordinates); one Hit per operation and obstacle, in the order of the
-    operations and their moves."""
+    """What the operations run into. operations: (index, bands of the tool,
+    moves) with moves a list of (index, polyline points of the tip, in the
+    setup's coordinates); one Hit per operation and obstacle, in the order
+    of the operations and their moves."""
     result = []
-    for index, tool, moves in operations:
-        if tool is None or not moves:
-            continue
-        owners, starts, ends = [], [], []
-        for move, points in moves:
-            for p, q in zip(points[:-1], points[1:]):
-                owners.append(move)
-                starts.append(p)
-                ends.append(q)
-        if not owners:
-            continue
-        owners = np.array(owners)
-        found = []
-        for obstacle in obstacles:
-            inside = into(starts, ends, tool, obstacle.bounds)
-            if not inside.any():
-                continue
-            k = int(np.argmax(inside))
-            first = int(owners[k])
-            moves_in = len(set(owners[inside].tolist()))
-            points = dict(moves)[first]
-            found.append(Hit(index, first, tuple(points[0]), tuple(points[-1]), obstacle.name, moves_in))
-        result += sorted(found, key=lambda h: h.move)
+    for index, tool_bands, moves in operations:
+        result += _operation_hits(index, tool_bands, moves, obstacles)
     return result
+
+
+class Checker:
+    """The moves checked a few at a time, as they are played: each
+    (operation, obstacle) found once, at its first move."""
+
+    def __init__(self, obstacles):
+        self.obstacles = list(obstacles)
+        self._seen = set()
+
+    def check(self, index, tool_bands, moves):
+        """New Hits of an operation's moves (as hits() takes them)."""
+        if not self.obstacles:
+            return []
+        new = []
+        for hit in _operation_hits(index, tool_bands, moves, self.obstacles):
+            if (hit.operation, hit.obstacle) not in self._seen:
+                self._seen.add((hit.operation, hit.obstacle))
+                new.append(hit)
+        return new
