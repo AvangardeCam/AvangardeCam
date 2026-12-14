@@ -30,6 +30,7 @@ from avangardecam.model.stock import Bounds
 MAX_MM = 2000.0  # a jaw, a parallel
 MAX_SHIFT_MM = 2000.0
 KIND = "vises"
+MAX_VISES = 8
 
 ALONG_Y = "Y"  # jaws across Y: the stock held at its Y sides
 ALONG_X = "X"
@@ -130,6 +131,13 @@ class Vise:
     shift_z_mm: float = 0.0
     jaws: tuple = (Jaw(), Jaw())  # FIXED, MOVING
     kind: str = SCHEMATIC  # VISE_KINDS
+    own_parallel: bool = False  # the moving jaw's own parallel; else the fixed jaw's (Custom)
+
+    def __post_init__(self):
+        """Without its own parallel the moving jaw has the fixed jaw's."""
+        if len(self.jaws) == 2 and not self.own_parallel and self.jaws[MOVING].parallel != self.jaws[FIXED].parallel:
+            moving = replace(self.jaws[MOVING], parallel=self.jaws[FIXED].parallel)
+            object.__setattr__(self, "jaws", (self.jaws[FIXED], moving))
 
     def validate(self):
         if self.kind not in VISE_KINDS:
@@ -150,10 +158,15 @@ class Vise:
     def shift(self):
         return (self.shift_x_mm, self.shift_y_mm, self.shift_z_mm)
 
-    def with_jaw(self, index, jaw):
+    def with_jaw(self, index, jaw, own=None):
+        """The vise with a jaw changed. own: whether the moving jaw keeps a
+        parallel of its own (None: when it differs from the fixed jaw's; a
+        changed fixed jaw's parallel goes to the moving jaw without one)."""
         jaws = list(self.jaws)
         jaws[index] = jaw
-        return replace(self, jaws=tuple(jaws))
+        if own is None:
+            own = self.own_parallel if index == FIXED else jaws[MOVING].parallel != jaws[FIXED].parallel
+        return replace(self, jaws=tuple(jaws), own_parallel=own)
 
 
 @dataclass(frozen=True)
@@ -168,8 +181,8 @@ class Fixture:
 
     def validate(self):
         _check_shift(self.moved + (0.0,))
-        if len(self.vises) not in (1, 2):
-            raise FixtureError("A fixture has one vise or two.")
+        if not 1 <= len(self.vises) <= MAX_VISES:
+            raise FixtureError("A fixture has 1 to {} vises.".format(MAX_VISES))
         if self.along not in (ALONG_X, ALONG_Y):
             raise FixtureError("The jaws stand across X or across Y.")
         for vise in self.vises:
@@ -180,8 +193,8 @@ class Fixture:
         vises[index] = vise
         return replace(self, vises=tuple(vises))
 
-    def with_jaw(self, vise, index, jaw):
-        return self.with_vise(vise, self.vises[vise].with_jaw(index, jaw))
+    def with_jaw(self, vise, index, jaw, own=None):
+        return self.with_vise(vise, self.vises[vise].with_jaw(index, jaw, own))
 
     @property
     def moved(self):
@@ -189,13 +202,18 @@ class Fixture:
 
     def with_part_moved(self, index, vise):
         """The fixture with a vise changed as typed in Edit vise, but its move
-        along X and Y taken by the part: the part with all the vises goes
-        that far on the machine's table (two vises hold one part), the vises
-        stay where they hold it. Z is the vise's own (it stands on the table)."""
+        along X and Y taken by the part too: that vise with the part goes
+        that far on the machine's table, the other vises stay where they
+        stand on it (so they move the other way from the part). Z is the
+        vise's own (it stands on the table)."""
         old = self.vises[index]
         dx, dy = vise.shift_x_mm - old.shift_x_mm, vise.shift_y_mm - old.shift_y_mm
-        kept = replace(vise, shift_x_mm=old.shift_x_mm, shift_y_mm=old.shift_y_mm)
-        return replace(self.with_vise(index, kept), moved_x_mm=self.moved_x_mm + dx, moved_y_mm=self.moved_y_mm + dy)
+        vises = [
+            replace(vise, shift_x_mm=old.shift_x_mm, shift_y_mm=old.shift_y_mm) if i == index
+            else replace(v, shift_x_mm=v.shift_x_mm - dx, shift_y_mm=v.shift_y_mm - dy)
+            for i, v in enumerate(self.vises)
+        ]  # fmt: skip
+        return replace(self, vises=tuple(vises), moved_x_mm=self.moved_x_mm + dx, moved_y_mm=self.moved_y_mm + dy)
 
     def with_hidden(self, key, hide):
         """The fixture with a part hidden in 3D or shown again (only the view)."""
@@ -245,11 +263,12 @@ def kind_name(kind):
 def vises(count, parallels=(Parallel(), Parallel()), vise=Vise()):
     """A fixture of count vises alike, the jaws with these parallels (FIXED, MOVING; None: no parallel)."""
     jaws = tuple(Jaw(parallel=p) for p in parallels)
-    return Fixture(tuple(replace(vise, jaws=jaws) for _ in range(count)))
+    own = parallels[MOVING] != parallels[FIXED]
+    return Fixture(tuple(replace(vise, jaws=jaws, own_parallel=own) for _ in range(count)))
 
 
 def fixture_name(fixture):
-    return "One vise" if len(fixture.vises) == 1 else "Two vises"
+    return "One vise" if len(fixture.vises) == 1 else "{} vises".format(len(fixture.vises))
 
 
 def vise_name(fixture, index):
@@ -257,7 +276,7 @@ def vise_name(fixture, index):
 
 
 def vise_title(fixture, index):
-    """A vise in the project list: its kind, numbered with two vises."""
+    """A vise in the project list: its kind, numbered with more vises."""
     name = kind_name(fixture.vises[index].kind)
     return name if len(fixture.vises) == 1 else "{} {}".format(name, index + 1)
 
@@ -296,6 +315,8 @@ def from_text(text):
         for item in data["vises"]:
             item = dict(item)
             jaws = tuple(_jaw(j) for j in item.pop("jaws"))
+            if "own_parallel" not in item:  # saved before: its own when it differs
+                item["own_parallel"] = len(jaws) == 2 and jaws[MOVING].parallel != jaws[FIXED].parallel
             found.append(Vise(jaws=jaws, **item))
         hidden = tuple(str(k) for k in data.get("hidden", ()))
         mx, my = (float(v) for v in data.get("moved", (0.0, 0.0)))
@@ -346,14 +367,103 @@ def _across(fixture, shift):
 
 def middles(fixture, stock):
     """Where the middle of each vise is along the jaws, before it is moved:
-    one vise in the middle of the stock; two holding the stock near its
-    ends, at least far enough apart for their beds not to meet."""
+    one vise in the middle of the stock; more in a row along the jaws, the
+    outer ones holding the stock near its ends, at least far enough apart
+    for their beds not to meet."""
     mid, _back, _front, length = _frame(fixture, stock)
-    if len(fixture.vises) == 1:
+    n = len(fixture.vises)
+    if n == 1:
         return (mid,)
     widest = max(v.jaw_width_mm for v in fixture.vises)
-    apart = max(length - widest, widest + 2 * BED_BEYOND_X_MM + VISE_GAP_MM) / 2.0
-    return (mid - apart, mid + apart)
+    pitch = max((length - widest) / (n - 1), widest + 2 * BED_BEYOND_X_MM + VISE_GAP_MM)
+    return tuple(mid + (i - (n - 1) / 2.0) * pitch for i in range(n))
+
+
+# -- vises as objects of their own: added, copied, taken away, the others stay ----------------
+
+
+def footprint(vise):
+    """How wide a vise is along its jaws (mm)."""
+    if vise.kind == NC:
+        return max(vise.jaw_width_mm, NC_BODY_WIDTH_MM)
+    return vise.jaw_width_mm + 2 * BED_BEYOND_X_MM
+
+
+def places(fixture, stock):
+    """Where the middle of each vise is along the jaws, as it is moved."""
+    return tuple(m + _across(fixture, v.shift)[0] for m, v in zip(middles(fixture, stock), fixture.vises))
+
+
+def at_places(fixture, stock, vises, found):
+    """The fixture with these vises, each moved along the jaws so that its
+    middle is at its place in found."""
+    new = replace(fixture, vises=tuple(vises))
+    moved = [with_shift_along(new, v, p - m) for v, p, m in zip(vises, found, middles(new, stock))]
+    return replace(new, vises=tuple(moved))
+
+
+def _renumbered(hidden, number):
+    """Fixture.hidden with the vises renumbered (number(old) -> new, None: gone)."""
+    result = []
+    for key in hidden:
+        head, sep, rest = key.partition(":")
+        if not head.isdigit():
+            result.append(key)
+            continue
+        new = number(int(head))
+        if new is not None:
+            result.append(str(new) + sep + rest)
+    return tuple(sorted(result))
+
+
+def copied(fixture, stock, index):
+    """A copy of a vise next to it along the jaws (after it in the list);
+    the other vises stay where they are."""
+    if len(fixture.vises) >= MAX_VISES:
+        raise FixtureError("A fixture has at most {} vises.".format(MAX_VISES))
+    vise = fixture.vises[index]
+    vises, found = list(fixture.vises), list(places(fixture, stock))
+    vises.insert(index + 1, vise)
+    found.insert(index + 1, found[index] + footprint(vise) + VISE_GAP_MM)
+    hidden = _renumbered(fixture.hidden, lambda k: k + 1 if k > index else k)
+    return replace(at_places(fixture, stock, vises, found), hidden=hidden)
+
+
+def without(fixture, stock, index):
+    """The fixture without a vise; the others stay where they are."""
+    if len(fixture.vises) < 2:
+        raise FixtureError("A fixture has at least one vise; delete the fixture instead.")
+    vises, found = list(fixture.vises), list(places(fixture, stock))
+    del vises[index], found[index]
+    hidden = _renumbered(fixture.hidden, lambda k: None if k == index else (k - 1 if k > index else k))
+    return replace(at_places(fixture, stock, vises, found), hidden=hidden)
+
+
+def resized(old, new, stock):
+    """A fixture made anew with another number of vises (the Fixture window):
+    vises not moved along the jaws are laid out in a row again; moved ones
+    stay where they are, the vises added follow the last one."""
+    if old is None or len(old.vises) == len(new.vises):
+        return new
+    keep = min(len(old.vises), len(new.vises))
+    gone = lambda k: k if k < keep else None  # noqa: E731
+    if not any(_across(old, v.shift)[0] for v in old.vises):
+        return replace(new, hidden=_renumbered(new.hidden, gone))
+    found = list(places(old, stock))[:keep]
+    while len(found) < len(new.vises):
+        found.append(found[-1] + footprint(new.vises[len(found) - 1]) + VISE_GAP_MM)
+    vises = [with_shift_along(new, v, 0.0) for v in new.vises]
+    return replace(at_places(new, stock, vises, found), hidden=_renumbered(new.hidden, gone))
+
+
+def unmoved(fixture):
+    """The fixture as first laid out: no vise or jaw moved along X or Y
+    (where the machine's table stands under it)."""
+    def jaw(j):
+        return replace(j, shift_x_mm=0.0, shift_y_mm=0.0)
+
+    vises = tuple(replace(v, shift_x_mm=0.0, shift_y_mm=0.0, jaws=tuple(jaw(j) for j in v.jaws)) for v in fixture.vises)
+    return replace(fixture, vises=vises)
 
 
 def blocks(fixture, stock):

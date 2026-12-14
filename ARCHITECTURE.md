@@ -137,7 +137,7 @@ an edited one (`freecad_cam.replace_tool`). The window is `ui/tool_editor.py`, o
 
 ### Fixtures (experimental)
 
-Others > Fixture gives the active setup one vise or two side by side (`model/engine/ui
+Others > Fixture gives the active setup one vise or more (up to 8) in a row (`model/engine/ui
 fixtures.py`), across Y or X, of two kinds: a simplified compact NC vise 125 (the default: one body
 398 long under both jaws, the parallels 100 mm over the table, the jaws 139.5, opening up to 310;
 the vise's details say when the stock is wider) or the schematic vise of the synthetic examples
@@ -151,10 +151,15 @@ list shows Fixtures > each vise by its kind (closed: Fixed jaw, Moving jaw insid
 under the setup, and a right click edits the fixture, one vise (moved, its size) or one jaw (moved
 with its body and parallel, its parallel). An eye in the list's second column hides a part, a vise,
 a jaw, the table or all of it in 3D (`Fixture.hidden`, saved with it, one undo step); it is still
-checked. Entries the user opened or closed stay so when the list is made anew. Edit vise > Move the part
-with the vise turns the vise's X/Y move into a move of the part with all the vises on the machine's
-table (`Fixture.moved`, `with_part_moved`): the vises keep holding the part where they did, the table
-(`engine.machine_table.top`) and the preset move the other way.
+checked. Entries the user opened or closed stay so when the list is made anew. Each vise is an object of its own:
+Copy vise puts one like it next to it, Delete vise takes it away, and a change of the number in the
+Fixture window keeps moved vises where they stand (`model.fixtures.copied`, `without`, `resized`
+through `places`/`at_places`). The machine's table stands under the fixture as first laid out
+(`unmoved`), so a vise moved alone goes on the table; Edit vise > Move the part with the vise turns
+that vise's X/Y move into a move of the part with it (`Fixture.moved`, `with_part_moved`): the other
+vises stay on the table, the table (`engine.machine_table.top`) and the preset move the other way.
+The moving jaw has the fixed jaw's parallel (`Vise.own_parallel` false, kept in `__post_init__`)
+until Custom parallel is ticked.
 The fixture can be turned off (kept, neither drawn nor checked) and the machine's table turned on
 under it (off at first). While the fixture is on, Verify and Play check the tool against its boxes
 and the table's (`model/engine/ui fixture_crashes.py`): every move, rapid or cutting, with the

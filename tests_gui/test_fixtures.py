@@ -11,8 +11,10 @@
 # fixture... to two NC vises (12 boxes, Vise 1 and Vise 2 listed); Delete takes
 # it away, undo brings it back. Turn off / on. The eye beside a jaw, the
 # table and the whole fixture hides them in 3D, the checks keep them. Edit
-# vise with Move the part with the vise: the part and the vises go X +10,
-# Y -4 on the table, the table under them the other way.
+# vise with Move the part with the vise: the part and that vise go X +10,
+# Y -4 on the table, the other vise and the table the other way. The moving
+# jaw's parallel follows the fixed one's until Custom parallel; Copy vise
+# and Delete vise keep the other vises where they are.
 #
 # Run like test_project.py (see README.md), with demo_bridge.step
 # (40 x 20 x 12).
@@ -192,12 +194,19 @@ def new_fixture(d):
     groups = sorted(g.title() for g in d.findChildren(QtWidgets.QGroupBox))
     check(groups == ["Fixed jaw", "Moving jaw"], "a group per jaw: {}".format(groups))
     fields = d.parallels[1]
+    check(not d.custom.isChecked() and not fields.choice.isEnabled(), "the moving jaw's parallel locked without Custom")
+    d.parallels[0].select(12, 30)
+    check(fields.choice.currentText() == "12 × 30 mm", "it follows the fixed jaw's: " + fields.choice.currentText())
+    d.parallels[0].select(10, 28)
+    d.custom.setChecked(True)
+    check(fields.choice.isEnabled(), "Custom parallel: the moving jaw's own")
     check(fields.choice.currentText() == "10 × 28 mm", "the parallel 10 x 28 of the set: " + fields.choice.currentText())
     check(fields.choice.count() == 26, "no parallel, 24 of the set, other size: {}".format(fields.choice.count()))
     check(not fields.height_box.isEnabled(), "a parallel of the set: its size not typed")
     fields.choice.setCurrentIndex(fields.choice.count() - 1)
     check(fields.height_box.isEnabled(), "Other size: the size typed")
     fields.select(10, 28)
+    d.custom.setChecked(False)
     shot("fixtures_01_window")
     ok_button(d).click()
 
@@ -237,6 +246,8 @@ def step3():
 
 def edit_jaw(d):
     check(d.windowTitle() == "Edit jaw", "the Edit jaw window opens")
+    check(d.custom is not None and not d.custom.isChecked() and not d.parallel.choice.isEnabled(), "the moving jaw: its parallel locked without Custom")  # fmt: skip
+    d.custom.setChecked(True)
     check("holds 12.00 mm" in d.grip.text(), "it says the grip now: " + d.grip.text())
     d.parallel.choice.setCurrentIndex(d.parallel.choice.count() - 1)
     d.parallel.thickness_box.setProperty("rawValue", 0.0)
@@ -309,7 +320,9 @@ def two_vises(d):
 @safe
 def step7():
     fixture = engine().fixture_of(job())
-    check(len(fixture.vises) == 2 and abs(fixture.vises[0].shift_x_mm - 50.5) < 1e-6, "two vises, the first kept where it was moved")
+    stock = cam().stock_bounds(job())
+    at = model().places(fixture, stock)
+    check(len(fixture.vises) == 2 and abs(at[0] - ((stock.x_min + stock.x_max) / 2.0 + 50.5)) < 1e-6, "two vises, the first kept where it was moved: {}".format(at))  # fmt: skip
     check(drawn() == 12, "two NC vises drawn (jaws, parallels, body, spindle's end): {}".format(drawn()))
     check(all(v.kind == "nc125" for v in fixture.vises), "both vises NC vises")
     body = next(b.bounds for b in engine().blocks(job()) if b.part == "body")
@@ -319,6 +332,27 @@ def step7():
     found = item("fixture", job().Name)
     names = [found.child(i).text(0) for i in range(found.childCount())] if found is not None else []
     check(found is not None and found.text(0) == "Fixtures" and names == ["NC vise 125 1", "NC vise 125 2", "Machine table"], "the list: {}".format(names))
+    # each vise an object of its own: copied next to it, taken away, the others stay
+    before = model().places(engine().fixture_of(job()), cam().stock_bounds(job()))
+    menu = right_click(item("vise", job().Name + ":0"))
+    action = menu_action(menu, "AvangardeCamCopyVise")
+    check(action is not None and menu_action(menu, "AvangardeCamDeleteVise") is not None, "a vise's menu: Copy vise, Delete vise")
+    menu.close()
+    action.trigger()
+    app_process()
+    three = engine().fixture_of(job())
+    now = model().places(three, cam().stock_bounds(job()))
+    check(len(three.vises) == 3 and abs(now[0] - before[0]) < 1e-6 and abs(now[2] - before[1]) < 1e-6, "Copy vise: three, the others where they were")
+    check(drawn() == 18 and item("vise", job().Name + ":2") is not None, "the copy drawn and listed")
+    shot("fixtures_10_copied_vise")
+    menu = right_click(item("vise", job().Name + ":1"))
+    action = menu_action(menu, "AvangardeCamDeleteVise")
+    menu.close()
+    action.trigger()
+    app_process()
+    now = model().places(engine().fixture_of(job()), cam().stock_bounds(job()))
+    check(len(now) == 2 and all(abs(a - b) < 1e-6 for a, b in zip(now, before)), "Delete vise: two again, in place")
+    found = item("fixture", job().Name)
     FreeCADGui.ActiveDocument.ActiveView.fitAll()
     shot("fixtures_06_two_vises")
     menu = right_click(found)
@@ -440,8 +474,9 @@ def step12():
 
     old, top = BEFORE
     fixture = engine().fixture_of(job())
-    check(fixture.moved == (10.0, -4.0), "the part with the vises moved on the table: {}".format(fixture.moved))
-    check(fixture.vises == old.vises and drawn() == 12, "the vises hold the part where they did")
+    check(fixture.moved == (10.0, -4.0), "the part with the vise moved on the table: {}".format(fixture.moved))
+    check(fixture.vises[1] == old.vises[1] and drawn() == 12, "that vise holds the part where it did")
+    check(fixture.vises[0].shift[:2] == (old.vises[0].shift_x_mm - 10.0, old.vises[0].shift_y_mm + 4.0), "the other vise stays on the table")
     now = machine_table.top(job())
     check(abs(now[0] - (top[0] - 10.0)) < 1e-6 and abs(now[1] - (top[1] + 4.0)) < 1e-6, "the table under it moved the other way")
     check(table_drawn() == 7 and rows().get("Moved on the table") is None, "the table drawn")

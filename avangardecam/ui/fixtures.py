@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # AvangardeCam - a clear CAD/CAM interface that drives FreeCAD.
-"""Others > Fixture (user 2026-12-14): one vise or two for the active
-setup, each with its two jaws and the parallels the user puts in (stuck to
+"""Others > Fixture (user 2026-12-14): one vise or more (up to 8) for the
+active setup, each an object of its own (copied, moved, taken away), each with its two jaws and the parallels the user puts in (stuck to
 the inside of each jaw, from a standard set or of any size). The fixture is
 drawn in 3D around the stock (draw, called by ui.scene) and listed under the
 setup in the project list: Fixtures > the vise by its kind (closed) > Fixed
@@ -9,7 +9,8 @@ jaw, Moving jaw, and the machine's table; an eye beside each one hides it
 in 3D (only the view, model.fixtures.shown), one undo step. A right
 click edits the fixture as a whole or deletes it, edits one vise (moved
 along X, Y and Z, its size) or one jaw alone (moved along X, Y and Z, its
-parallel and the parallel's height). Every change is one undo step.
+parallel and the parallel's height; the moving jaw has the fixed jaw's
+parallel until Custom parallel). Every change is one undo step.
 
 While the fixture is on, Verify and Play check the tool against it
 (engine.fixture_crashes); turned off it is kept, but neither drawn nor checked.
@@ -43,25 +44,28 @@ JAW = "jaw"  # a jaw's "<Job name>:<vise>:<jaw>"
 TABLE = "table"  # the machine's table: "<Job name>:table"
 
 MANUAL = (
-    "One vise or two for the setup, of two kinds: an NC vise 125 (one long body under both jaws, the parallels "
-    "100 mm over the table, the jaws 139.5 mm, opening up to 310 mm) or a vise with a bed and rails (a body behind "
-    "each jaw). The jaws stand at the sides of the stock across the clamping axis, with a parallel stuck to the "
-    "inside of each jaw, from the standard set (thickness × height, 125 mm long) or of any size. The machine's "
-    "table is drawn under the vises, and the fixture's details give the preset that follows on the machine. The stock rests on the highest "
-    "parallel of the vise; the other parallel stands on the same seat, so a lower one leaves a gap. Two vises stand "
-    "side by side along the jaws and hold a long stock near its ends. The fixture follows the stock: other "
-    "allowances or a moved zero point keep the jaws at its sides.\n\nIn the project list the fixture is under its "
-    "setup: Fixtures, each vise by its kind (open it for its jaws), the machine's table. The eye beside each one "
-    "hides it in 3D or shows it again; only the view: Verify and Play still check it. A right click on Fixtures: Edit fixture... (one vise or two, the parallels of all, the machine's table), Turn "
-    "off / Turn on, Delete. On a vise: Edit "
-    "vise... moves it along the setup's X, Y and Z, or sets how far the stock sticks out past the jaws on either "
-    "side (the vise moved to give it), and changes its size. With Move the part with the vise ticked, the "
-    "part (with all the vises: they hold the same part) goes as far along X and Y on the machine's table instead: the "
-    "table and the preset follow. On a jaw: Edit jaw... moves that jaw alone "
-    "(its body and parallel go with it) and changes its parallel.\n\nWhile the fixture is on, Verify and Play "
-    "check the tool against it, and against the machine's table when that is on too: every move, rapid or "
-    "cutting, with the tool as the simulation has it, up to its length (its holder is not checked). Play finds "
-    "them as it plays, like its other crashes. A tool turned off the Z axis is not checked."
+    "One vise or more (up to 8) for the setup, of two kinds: an NC vise 125 (one long body under both jaws, the "
+    "parallels 100 mm over the table, the jaws 139.5 mm, opening up to 310 mm) or a vise with a bed and rails (a "
+    "body behind each jaw). The jaws stand at the sides of the stock across the clamping axis, with a parallel stuck "
+    "to the inside of each jaw, from the standard set (thickness × height, 125 mm long) or of any size. The moving "
+    "jaw has the fixed jaw's parallel, locked, until Custom parallel is ticked for it. The machine's table is drawn "
+    "under the vises, and the fixture's details give the preset that follows on the machine. The stock rests on the "
+    "highest parallel of the vise; the other parallel stands on the same seat, so a lower one leaves a gap. More "
+    "vises stand in a row along the jaws, the outer ones holding a long stock near its ends. The fixture follows "
+    "the stock: other allowances or a moved zero point keep the jaws at its sides.\n\nIn the project list the "
+    "fixture is under its setup: Fixtures, each vise by its kind (open it for its jaws), the machine's table. The "
+    "eye beside each one hides it in 3D or shows it again; only the view: Verify and Play still check it. A right "
+    "click on Fixtures: Edit fixture... (how many vises, the parallels of all, the machine's table), Turn off / "
+    "Turn on, Delete. Each vise is an object of its own. A right click on it: Edit vise... moves it along the "
+    "setup's X, Y and Z on the table, or sets how far the stock sticks out past the jaws on either side (the vise "
+    "moved to give it), and changes its size; with Move the part with the vise ticked, the part goes along with "
+    "this vise, the other vises stay where they are on the table. Copy vise puts another one like it next to it "
+    "(to move where you want it: four in a square, six), Delete vise takes it away; the others stay where they "
+    "are. On a jaw: Edit jaw... moves that jaw alone (its body and parallel go with it) and changes its parallel."
+    "\n\nWhile the fixture is on, Verify and Play check the tool against it, and against the machine's table when "
+    "that is on too: every move, rapid or cutting, with the tool as the simulation has it, up to its length (its "
+    "holder is not checked). Play finds them as it plays, like its other crashes. A tool turned off the Z axis is "
+    "not checked."
 )
 
 
@@ -223,21 +227,54 @@ class ParallelFields:
         """Choose a parallel of the set (tests)."""
         self.choice.setCurrentIndex(self.choice.findData(_key(thickness, height)))
 
+    def show(self, parallel):
+        """Show this parallel (none, of the set or of any size)."""
+        if parallel is None:
+            self.choice.setCurrentIndex(0)
+            return
+        if parallel.standard:
+            self.choice.setCurrentIndex(self.choice.findData(_key(parallel.thickness_mm, parallel.height_mm)))
+        else:
+            self.choice.setCurrentIndex(self.choice.count() - 1)
+            self.thickness_box.setProperty("rawValue", parallel.thickness_mm)
+            self.height_box.setProperty("rawValue", parallel.height_mm)
+        self.length_box.setProperty("rawValue", parallel.length_mm)
+
+    def lock(self, locked):
+        """Locked: shown, not to be changed (the moving jaw without Custom)."""
+        self.locked = locked
+        self.choice.setEnabled(not locked)
+        self._chosen()
+
+    def changed(self, slot):
+        """Call slot when the parallel is changed in any of the fields."""
+        self.choice.currentIndexChanged.connect(lambda *_args: slot())
+        for box in (self.thickness_box, self.height_box, self.length_box):
+            box.valueChanged.connect(lambda *_args: slot())
+
     def _chosen(self, *_args):
         data = self.choice.currentData()
         size = _size(data)
         if size is not None:
             self.thickness_box.setProperty("rawValue", size[0])
             self.height_box.setProperty("rawValue", size[1])
-        other = data == self.OTHER
+        other = data == self.OTHER and not getattr(self, "locked", False)
         self.thickness_box.setEnabled(other)
         self.height_box.setEnabled(other)
-        self.length_box.setEnabled(data != self.NONE)
+        self.length_box.setEnabled(data != self.NONE and not getattr(self, "locked", False))
 
     def parallel(self):
         if self.choice.currentData() == self.NONE:
             return None
         return model.Parallel(_value(self.thickness_box), _value(self.height_box), _value(self.length_box))
+
+
+def _custom_tick(name, own):
+    tick = QtWidgets.QCheckBox(tr("Custom parallel"))
+    tick.setObjectName(name)
+    tick.setToolTip(tr("Not ticked: the same parallel as the fixed jaw, locked here"))
+    tick.setChecked(own)
+    return tick
 
 
 def _buttons(dialog, ok_text):
@@ -294,6 +331,7 @@ class FixtureDialog(_Dialog):
         self.setObjectName("AvangardeCamFixtureDialog")
         self.setWindowTitle(tr("Fixture"))
         self.old = fixture
+        self.job = job
         start = fixture or model.vises(1, vise=model.nc_vise())
         first = start.vises[0]
         box = QtWidgets.QVBoxLayout(self)
@@ -303,8 +341,10 @@ class FixtureDialog(_Dialog):
         self.count = QtWidgets.QComboBox()
         self.count.setObjectName("AvangardeCamFixtureCount")
         self.count.addItem(tr("One vise"), 1)
-        self.count.addItem(tr("Two vises side by side"), 2)
+        for n in range(2, model.MAX_VISES + 1):
+            self.count.addItem(tr("{} vises in a row").format(n), n)
         self.count.setCurrentIndex(len(start.vises) - 1)
+        self.count.setToolTip(tr("Each vise can be moved, copied or taken away later: a right click on it in the project list"))  # fmt: skip
         form.addRow(tr("Fixture") + ":", self.count)
         self.along = QtWidgets.QComboBox()
         self.along.setObjectName("AvangardeCamFixtureAlong")
@@ -334,8 +374,14 @@ class FixtureDialog(_Dialog):
             group = QtWidgets.QGroupBox(tr(model.jaw_name(index)))
             group.setObjectName("AvangardeCamFixture{}Group".format(name))
             inner = QtWidgets.QFormLayout(group)
+            if index == model.MOVING:
+                self.custom = _custom_tick("AvangardeCamFixtureMovingCustom", first.own_parallel)
+                inner.addRow("", self.custom)
             self.parallels.append(ParallelFields(inner, first.jaws[index].parallel, "AvangardeCamFixture{}Parallel".format(name)))  # fmt: skip
             box.addWidget(group)
+        self.parallels[model.FIXED].changed(self._follow)
+        self.custom.toggled.connect(lambda *_args: self._follow())
+        self._follow()
         note = QtWidgets.QLabel(
             tr("The parallels are given to the jaws of every vise. Each vise and each jaw can be changed on its own later: a right click on it in the project list.")  # fmt: skip
         )
@@ -348,6 +394,14 @@ class FixtureDialog(_Dialog):
         self.setMinimumWidth(480)
         window_fit.fit_contents(self)
 
+    def _follow(self):
+        """Without Custom the moving jaw's parallel is the fixed jaw's, locked."""
+        moving = self.parallels[model.MOVING]
+        own = self.custom.isChecked()
+        if not own:
+            moving.show(self.parallels[model.FIXED].parallel())
+        moving.lock(not own)
+
     def _kind_chosen(self, *_args):
         """Another kind of vise: its own jaws."""
         vise = _kind_vise(self.kind.currentData())
@@ -356,6 +410,9 @@ class FixtureDialog(_Dialog):
 
     def made(self):
         parallels = [fields.parallel() for fields in self.parallels]
+        own = self.custom.isChecked()
+        if not own:
+            parallels[model.MOVING] = parallels[model.FIXED]
         kind = self.kind.currentData()
         found = []
         for index in range(int(self.count.currentData())):
@@ -366,11 +423,16 @@ class FixtureDialog(_Dialog):
             if old.kind != kind:  # the thickness of the other kind's jaws, where it stood
                 old = replace(_kind_vise(kind), shift_x_mm=old.shift_x_mm, shift_y_mm=old.shift_y_mm, shift_z_mm=old.shift_z_mm, jaws=old.jaws)  # fmt: skip
             jaws = tuple(model.Jaw(*old.jaws[j].shift, parallel=parallels[j]) for j in (model.FIXED, model.MOVING))
-            found.append(model.Vise(_value(self.width_box), _value(self.height_box), old.jaw_thickness_mm, old.body_thickness_mm, *old.shift, jaws=jaws, kind=kind))  # fmt: skip
+            found.append(model.Vise(_value(self.width_box), _value(self.height_box), old.jaw_thickness_mm, old.body_thickness_mm, *old.shift, jaws=jaws, kind=kind, own_parallel=own))  # fmt: skip
         on = self.old.on if self.old is not None else True
         hidden = self.old.hidden if self.old is not None else ()
         moved = self.old.moved if self.old is not None else (0.0, 0.0)
-        return model.Fixture(tuple(found), self.along.currentData(), on, self.table.isChecked(), hidden, *moved)
+        made = model.Fixture(tuple(found), self.along.currentData(), on, self.table.isChecked(), hidden, *moved)
+        if self.job.Stock is None:
+            return made
+        from avangardecam.engine import freecad_cam as cam
+
+        return model.resized(self.old, made, cam.stock_bounds(self.job))  # vises moved stay where they are
 
 
 _LAST_WITH_PART = "LastMoveWithVise"  # the tick as the user left it, for the next Edit vise
@@ -516,7 +578,17 @@ class JawDialog(_Dialog):
         where = "{}, {}".format(tr(model.vise_name(fixture, vise)), tr(model.jaw_name(index)))
         form.addRow(tr("Jaw") + ":", QtWidgets.QLabel(where))
         self.shift = _shift_fields(form, jaw.shift, "AvangardeCamJawShift", tr("How far the jaw (with its body and parallel) is moved along the setup's {} axis from where it holds the stock; minus: the other way"))  # fmt: skip
+        self.fixed_parallel = fixture.vises[vise].jaws[model.FIXED].parallel
+        self.custom = None
+        if index == model.MOVING:
+            self.custom = _custom_tick("AvangardeCamJawCustom", fixture.vises[vise].own_parallel)
+            form.addRow("", self.custom)
         self.parallel = ParallelFields(form, jaw.parallel, "AvangardeCamJawParallel")
+        if self.custom is not None:
+            self.custom.toggled.connect(self._follow)
+            self._follow(self.custom.isChecked())
+        else:
+            self.parallel.choice.setToolTip(tr("The moving jaw takes this parallel too, unless it has Custom ticked"))
         self.grip = QtWidgets.QLabel(grip_text(job, vise, index))
         self.grip.setObjectName("AvangardeCamJawGrip")
         self.grip.setWordWrap(True)
@@ -527,9 +599,19 @@ class JawDialog(_Dialog):
         self.setMinimumWidth(420)
         window_fit.fit_contents(self)
 
+    def _follow(self, own):
+        if not own:
+            self.parallel.show(self.fixed_parallel)
+        self.parallel.lock(not own)
+
+    def own(self):
+        """The moving jaw's own parallel (Custom), None for the fixed jaw."""
+        return None if self.custom is None else self.custom.isChecked()
+
     def made(self):
         x, y, z = (_value(f) for f in self.shift)
-        return model.Jaw(x, y, z, self.parallel.parallel())
+        parallel = self.parallel.parallel() if self.own() is not False else self.fixed_parallel
+        return model.Jaw(x, y, z, parallel)
 
 
 # -- changing the project (one undo step each) ---------------------------------------------
@@ -593,8 +675,9 @@ def edit_vise(job, index, vise=None, with_part=False):
     return True
 
 
-def edit_jaw(job, vise, index, jaw=None):
-    """A right click on a jaw > Edit jaw... (a jaw given: no window, for tests)."""
+def edit_jaw(job, vise, index, jaw=None, own=None):
+    """A right click on a jaw > Edit jaw... (a jaw given: no window, for
+    tests; own: the moving jaw's own parallel, None: when it differs)."""
     fixture = engine.fixture_of(job)
     if fixture is None or vise >= len(fixture.vises):
         return False
@@ -602,10 +685,26 @@ def edit_jaw(job, vise, index, jaw=None):
         dialog = JawDialog(job, fixture, vise, index)
         if not dialog.exec():
             return False
-        jaw = dialog.made()
-    if not _change(job, tr("Edit jaw"), lambda: engine.set_jaw(job, vise, index, jaw)):
+        jaw, own = dialog.made(), dialog.own()
+    if not _change(job, tr("Edit jaw"), lambda: engine.set_jaw(job, vise, index, jaw, own)):
         return False
     _select(JAW, jaw_key(job, vise, index))
+    return True
+
+
+def copy_vise(job, index):
+    """A right click on a vise > Copy vise: a copy next to it, selected."""
+    if not _change(job, tr("Copy vise"), lambda: engine.copy_vise(job, index)):
+        return False
+    _select(VISE, vise_key(job, index + 1))
+    return True
+
+
+def delete_vise(job, index):
+    """A right click on a vise > Delete vise (not the last one)."""
+    if not _change(job, tr("Delete vise"), lambda: engine.remove_vise(job, index)):
+        return False
+    _select(FIXTURE, job.Name)
     return True
 
 
@@ -753,7 +852,7 @@ def menu(job, vise, jaw, parent=None):
     if vise == model.TABLE:
         add(tr("Edit fixture..."), "AvangardeCamEditFixture", tr("Untick Machine table there to take the table away"), lambda: ask(job))  # fmt: skip
     elif vise is None:
-        add(tr("Edit fixture..."), "AvangardeCamEditFixture", tr("One vise or two, across X or Y, the parallels of all the jaws"), lambda: ask(job))  # fmt: skip
+        add(tr("Edit fixture..."), "AvangardeCamEditFixture", tr("How many vises, across X or Y, the parallels of all the jaws"), lambda: ask(job))  # fmt: skip
         if engine.fixture_of(job).on:
             add(tr("Turn off"), "AvangardeCamTurnFixtureOff", tr("Keep the fixture, but neither draw it nor check the tool against it"), lambda: turn(job, False))  # fmt: skip
         else:
@@ -762,6 +861,12 @@ def menu(job, vise, jaw, parent=None):
         add(tr("Delete"), "AvangardeCamDeleteFixture", tr("Take the fixture away from the setup"), lambda: delete(job))
     elif jaw is None:
         add(tr("Edit vise..."), "AvangardeCamEditVise", tr("Move this vise along X, Y and Z, change its size"), lambda: edit_vise(job, vise))  # fmt: skip
+        count = len(engine.fixture_of(job).vises)
+        if count < model.MAX_VISES:
+            add(tr("Copy vise"), "AvangardeCamCopyVise", tr("Another vise like this one next to it along the jaws; move it where you want it"), lambda: copy_vise(job, vise))  # fmt: skip
+        if count > 1:
+            result.addSeparator()
+            add(tr("Delete vise"), "AvangardeCamDeleteVise", tr("Take this vise away; the others stay where they are"), lambda: delete_vise(job, vise))  # fmt: skip
     else:
         add(tr("Edit jaw..."), "AvangardeCamEditJaw", tr("Move this jaw along X, Y and Z, change its parallel and the parallel's height"), lambda: edit_jaw(job, vise, jaw))  # fmt: skip
     return result

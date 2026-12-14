@@ -98,9 +98,11 @@ obrót 90°/180°).
    stołu, na razie w osiach setupu (`fixture_crashes.py`). Tylko narzędzie wzdłuż Z.
 5. **Później:** przesuwanie imadła razem z detalem.
    **Prosta wersja zrobiona (14.12.2026, user: „prymitywnie”):** ptaszek „Move the part with the vise”
-   w Edit vise. Przesunięcie X/Y wpisane dla imadła przesuwa po stole detal razem ze wszystkimi imadłami
-   (trzymają ten sam detal). Imadła trzymają detal tam, gdzie trzymały; przesuwają się stół i preset
-   (`Fixture.moved`). Dalej:
+   w Edit vise. Przesunięcie X/Y wpisane dla imadła przesuwa po stole to jedno imadło razem z detalem
+   (user: „przesuwa się to jedno konkretne imadło”). Pozostałe imadła zostają na stole; przesuwają się
+   stół i preset (`Fixture.moved`). Każde imadło to osobny obiekt (do 8): Copy vise / Delete vise w
+   liście, pozostałe zostają na miejscu, więc da się ustawić np. 4 imadła w kwadrat albo 6. Stół stoi
+   pod wyposażeniem w pierwotnym układzie, więc samo przesunięcie imadła przesuwa je po stole. Dalej:
    kilka detali i kilka imadeł naraz, inne wyposażenie (opór stały, płyta, kostka), 5 osi (wyposażenie
    na stole obrotowym obraca się z jego osiami: najpierw musi działać łańcuch 3-osiowy).
 

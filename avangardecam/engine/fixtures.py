@@ -53,8 +53,29 @@ def set_vise(job, index, vise):
     set_fixture(job, _fixture(job, index).with_vise(index, vise))
 
 
-def set_jaw(job, vise, index, jaw):
-    set_fixture(job, _fixture(job, vise, index).with_jaw(vise, index, jaw))
+def set_jaw(job, vise, index, jaw, own=None):
+    """own: the moving jaw's own parallel (model.fixtures.Vise.with_jaw)."""
+    set_fixture(job, _fixture(job, vise, index).with_jaw(vise, index, jaw, own))
+
+
+def copy_vise(job, index):
+    """A copy of a vise next to it; the others stay where they are."""
+    _change_vises(job, index, model.copied)
+
+
+def remove_vise(job, index):
+    """Take a vise away (not the last one); the others stay where they are."""
+    _change_vises(job, index, model.without)
+
+
+def _change_vises(job, index, fn):
+    fixture = _fixture(job, index)
+    if job.Stock is None:
+        raise ProjectError("{} has no stock.".format(job.Label))
+    try:
+        set_fixture(job, fn(fixture, cam.stock_bounds(job), index))
+    except model.FixtureError as exc:
+        raise ProjectError(str(exc))
 
 
 def remove(job):

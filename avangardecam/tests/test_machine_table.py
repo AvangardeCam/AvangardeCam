@@ -115,6 +115,10 @@ class TestMachineTableEngine(unittest.TestCase):
         again = engine.blocks(self.job, MACHINE)
         self.assertAlmostEqual(again[0].bounds.x_min, found[0].bounds.x_min - 30.0)
         self.assertAlmostEqual(again[0].bounds.y_min, found[0].bounds.y_min + 10.0)
+        # a vise moved alone goes on the table: the table stays under the part
+        vise = engine_fixtures.fixture_of(self.job).vises[0]
+        engine_fixtures.set_vise(self.job, 0, replace(vise, shift_x_mm=55.0))
+        self.assertEqual(engine.preset(self.job, MACHINE), (bx, by, bz))
         engine_fixtures.set_fixture(self.job, replace(fixtures.vises(1), table=True, on=False))
         self.assertEqual(engine.blocks(self.job, MACHINE), [], "the fixture turned off: no table either")
 

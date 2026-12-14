@@ -11,13 +11,19 @@ from avangardecam.model import machine_table as model
 
 def top(job):
     """Where the middle of the table's top is in the Job's coordinates, or
-    None (no fixture): under the fixture, less how far the part with the
-    vises was moved on the table (Fixture.moved)."""
+    None (no fixture): along X and Y under the fixture as first laid out
+    (a vise moved alone goes on the table), less how far the part was
+    moved on the table (Fixture.moved); under the lowest vise."""
     at = model.under(fixtures.blocks(job))
     if at is None:
         return None
-    mx, my = fixtures.fixture_of(job).moved
-    return (at[0] - mx, at[1] - my, at[2])
+    from avangardecam.engine import freecad_cam as cam
+    from avangardecam.model import fixtures as model_fixtures
+
+    fixture = fixtures.fixture_of(job)
+    x, y, _z = model.under(model_fixtures.blocks(model_fixtures.unmoved(fixture), cam.stock_bounds(job)))
+    mx, my = fixture.moved
+    return (x - mx, y - my, at[2])
 
 
 def blocks(job, machine):
