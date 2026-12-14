@@ -2173,3 +2173,21 @@ Test: `test_layout.py` (żaden przycisk węższy niż jego podpis przy 1920 px).
   liczbę ze znakiem, bez jednostki (Qt zaznaczał tylko słowo, np. samą kropkę); pole z „none”
   albo „-” zaznacza się po kliknięciu (wcześniej nie dało się nic wpisać). Test
   `tests_gui/test_number_entry.py`; ten sam test bez poprawki: 18 FAIL.
+
+## Mocowania: imadło i listwy (2026-12-14, experimental)
+
+- Prośba usera: zakładka Others z Fixture; układ jedna szczęka / dwie szczęki; w oknie wybór
+  listew (przylepionych do szczęki); po dodaniu imadło widać w 3D; prawy klik na jego opis w
+  liście po lewej → edycja, każda szczęka osobno (przesunięcie, wysokość listwy).
+- Zapis jako tekst JSON na Jobie (`AvangardeFixture`), bez własnych obiektów w dokumencie: imadło
+  idzie z setupem, cofa się razem z nim i nie miesza się z modelami (`cam.models`, wybieranie).
+  Rysowane w węźle setupu jak blok stocka (`op_zero.show_block`), nieklikalne.
+- Układ liczony od stocka przy każdym rysowaniu: szczęki przy bokach stocka, stock na najwyższej
+  listwie, wszystko na wspólnym łożu imadła (niższa listwa zostawia szczelinę). Przesunięcie
+  szczęki liczone od tego miejsca, w osiach setupu; listwa idzie razem ze szczęką.
+- Na razie tylko widok: Play/Verify/program nie sprawdzają kolizji z imadłem
+  (`engine.fixtures.shapes` daje bryły na później). Wymiary domyślne umowne (szczęka 150×50×20,
+  listwa 8×40).
+- Pułapka: pola okna nazwane `self.width`/`self.height` zasłaniały metody QWidget
+  (`window_fit` wołał `window.width()` → TypeError w eventFilter). Pola mają przyrostek `_box`.
+

@@ -306,6 +306,10 @@ AC_TEST_OUT=$OUT AC_STEP=/path/to/model.step FREECAD_USER_HOME=$OUT/home DISPLAY
 cat $OUT/test_project.txt   # log; screenshots are saved next to it
 ```
 
+- `test_fixtures.py`: Others > Fixture: a vise with two jaws and parallels 8 x 40 drawn around the
+  stock and listed under the setup with its jaws and their grip; a right click on a jaw edits it
+  alone (a parallel 0 thick refused, undo/redo in one step); Edit vise... to one jaw across X;
+  Delete and undo.
 A test with its own preferences has `tests_gui/<test>.user.cfg` next to it: copy it into the
 empty profile first (`cp tests_gui/test_dark_system.user.cfg $OUT/home/user.cfg`).
 

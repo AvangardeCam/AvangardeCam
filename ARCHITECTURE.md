@@ -135,6 +135,19 @@ change; the `ToolLibraryFile` parameter points there) and makes a project's tool
 an edited one (`freecad_cam.replace_tool`). The window is `ui/tool_editor.py`, opened from
 `ui/tool_library.py`.
 
+### Fixtures (experimental)
+
+Others > Fixture gives the active setup a vise (`model/engine/ui fixtures.py`): one jaw or two,
+across Y or X, each jaw with a parallel stuck to its inside. The vise is saved as text on the
+setup's Job (`AvangardeFixture`), so it has no document objects of its own, goes with the setup
+and is undone with it. It is laid out anew around the stock as it is (`model.fixtures.blocks`:
+the jaws at the stock's sides, the stock on the highest parallel, all on the vise's bed), so other
+allowances or a moved zero point keep it at the stock. `ui/fixtures.draw` draws it in the setup's
+node (unpickable boxes), the project list shows it under the setup; a right click edits the vise
+or one jaw (moved along the setup's axes with its parallel, its size, its parallel). For now it is
+only drawn: Simulate, Verify and the program do not check the tool against it
+(`engine.fixtures.shapes` gives the solids for that).
+
 ## Simulation and checking
 
 - `stocklab/`: material removal on a tri-dexel grid (numpy, no FreeCAD), used by **Play**

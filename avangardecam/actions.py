@@ -381,6 +381,26 @@ TABS = (
             ),
         ),
     ),
+    Tab(
+        "others",
+        _t("Others"),
+        (
+            Group(
+                "fixtures",
+                _t("Fixtures"),
+                (
+                    Action(
+                        "others_fixture",
+                        _t("Fixture"),
+                        "AvangardeCam_Fixture",
+                        LARGE,
+                        _t("A vise for the active setup, with one jaw or two and the parallels you put in; drawn around the stock. A right click on it or on a jaw in the list edits it"),  # fmt: skip
+                        "fixture",
+                    ),
+                ),
+            ),
+        ),
+    ),
 )
 
 

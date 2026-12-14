@@ -12,7 +12,8 @@ it in its window, select its geometry again (activate_geometry), switch it
 off or on, hide or show its path in 3D, delete it (delete_operation, also
 the Delete key). Dragging an operation changes the
 order of its setup's operations (operation_order). A right click on a
-sketch hides or shows it in 3D (sketch_visibility).
+sketch hides or shows it in 3D (sketch_visibility). A setup's vise and its
+jaws (ui.fixtures) have their own menus.
 """
 
 import FreeCAD
@@ -24,6 +25,7 @@ from PySide.QtCore import QT_TRANSLATE_NOOP
 from avangardecam import tr
 from avangardecam.engine import freecad_cam as cam
 from avangardecam.ui import activate_geometry, cycle_time, delete_operation, details, operation_order, picking, scene, sketch_visibility
+from avangardecam.ui import fixtures as ui_fixtures
 from avangardecam.ui import next_setup as ui_next_setup
 from avangardecam.ui import op_zero as ui_op_zero
 
@@ -275,6 +277,7 @@ class ProjectPanel(QtWidgets.QWidget):
         if job.Stock is not None:
             text = tr("Stock") + "  " + ui_next_setup.kind_text(job) + " " + details.size_text(cam.stock_bounds(job))
             self._add_item(item, STOCK, job.Stock.Name, text, job.Stock)
+        ui_fixtures.add_to_list(self, item, job)
         tools = [
             (TOOL, t.controller.Name, "T{}  {}".format(t.number, t.tool.name), t.controller)
             for t in cam.project_tools(job)
@@ -360,6 +363,12 @@ class ProjectPanel(QtWidgets.QWidget):
         """A right click on an operation, a sketch or a stock selects it and opens its menu."""
         item = self.tree.itemAt(at)
         doc = FreeCAD.ActiveDocument
+        fixture = ui_fixtures.entry(doc, item.data(0, KIND_ROLE), item.data(0, NAME_ROLE)) if item is not None else None
+        if fixture is not None:
+            self.tree.setCurrentItem(item)
+            self.menu = ui_fixtures.menu(*fixture, parent=self)
+            self.menu.popup(self.tree.viewport().mapToGlobal(at))
+            return
         if item is None or doc is None or item.data(0, KIND_ROLE) not in (OPERATION, SKETCH, STOCK):
             return
         obj = doc.getObject(item.data(0, NAME_ROLE))
@@ -405,10 +414,13 @@ class ProjectPanel(QtWidgets.QWidget):
         kind = item.data(0, KIND_ROLE) if item is not None else None
         name = item.data(0, NAME_ROLE) if item is not None else None
         key = (kind, name) if kind else None
-        obj = doc.getObject(name) if doc is not None and kind not in (None, GROUP) else None
+        obj = doc.getObject(name) if doc is not None and kind not in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.JAW) else None
         job = cam.setup_of(obj) if obj is not None else None
         view = None
-        if kind == GROUP:
+        fixture = ui_fixtures.entry(doc, kind, name)
+        if fixture is not None:
+            view = ui_fixtures.view(*fixture)
+        elif kind == GROUP:
             view = self._group_view(name, doc)
         elif kind == MODEL and obj is not None:
             view = details.ModelView(obj)
@@ -487,7 +499,7 @@ class ProjectPanel(QtWidgets.QWidget):
         """(kind, document object) of the current list entry, or None."""
         item = self.tree.currentItem()
         doc = FreeCAD.ActiveDocument
-        if item is None or doc is None or item.data(0, KIND_ROLE) in (None, GROUP):
+        if item is None or doc is None or item.data(0, KIND_ROLE) in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.JAW):
             return None
         obj = doc.getObject(item.data(0, NAME_ROLE))
         return (item.data(0, KIND_ROLE), obj) if obj is not None else None
