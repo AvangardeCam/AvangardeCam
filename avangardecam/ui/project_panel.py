@@ -13,7 +13,9 @@ off or on, hide or show its path in 3D, delete it (delete_operation, also
 the Delete key). Dragging an operation changes the
 order of its setup's operations (operation_order). A right click on a
 sketch hides or shows it in 3D (sketch_visibility). A setup's fixture, its
-vises and their jaws (ui.fixtures) have their own menus.
+vises and their jaws (ui.fixtures) have their own menus and an eye in the
+second column that hides them in 3D. Entries the user opened or closed
+stay so over refreshes.
 """
 
 import FreeCAD
@@ -143,6 +145,15 @@ class ProjectPanel(QtWidgets.QWidget):
         self.tree.setObjectName("AvangardeCamProjectList")
         self.tree.setHeaderHidden(True)
         self.tree.setRootIsDecorated(True)
+        self.tree.setColumnCount(2)  # the second: the eye of a fixture's part (ui.fixtures)
+        header = self.tree.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
+        header.setSectionResizeMode(1, QtWidgets.QHeaderView.Fixed)
+        header.resizeSection(1, 24)
+        self._opened = {}  # (kind, name) -> opened or closed by the user, kept over refreshes
+        self.tree.itemExpanded.connect(lambda item: self._opened.__setitem__(self._key(item), True))
+        self.tree.itemCollapsed.connect(lambda item: self._opened.__setitem__(self._key(item), False))
         self.tree.currentItemChanged.connect(self._on_current_changed)
         self.tree.itemClicked.connect(self._on_clicked)
         self.tree.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
@@ -223,6 +234,10 @@ class ProjectPanel(QtWidgets.QWidget):
             self._add_setup(job, job is active)
         if not jobs:
             self._add_group(self.tree, "setup", [])
+        for item in self._items():
+            opened = self._opened.get(self._key(item))
+            if opened is not None:
+                item.setExpanded(opened)
         restore = self.find_item(current) if current else None
         if restore is not None:
             self.tree.setCurrentItem(restore)
@@ -346,11 +361,16 @@ class ProjectPanel(QtWidgets.QWidget):
             return None
         return doc.getObject(item.data(0, NAME_ROLE))
 
-    def _on_clicked(self, item, _column):
-        """Clicking a model or a sketch selects it in the 3D view too."""
+    def _on_clicked(self, item, column):
+        """Clicking a model or a sketch selects it in the 3D view too; the
+        eye of a fixture's part hides it in 3D or shows it."""
         doc = FreeCAD.ActiveDocument
         if doc is None or item.data(0, KIND_ROLE) is None:
             return
+        if column == ui_fixtures.EYE_COLUMN:
+            key = item.data(column, ui_fixtures.EYE_ROLE)
+            if ui_fixtures.eye_clicked(doc, item.data(0, KIND_ROLE), item.data(0, NAME_ROLE), key):
+                return
         self._pushing_selection = True
         try:
             FreeCADGui.Selection.clearSelection()
@@ -414,7 +434,7 @@ class ProjectPanel(QtWidgets.QWidget):
         kind = item.data(0, KIND_ROLE) if item is not None else None
         name = item.data(0, NAME_ROLE) if item is not None else None
         key = (kind, name) if kind else None
-        obj = doc.getObject(name) if doc is not None and kind not in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.VISE, ui_fixtures.JAW) else None
+        obj = doc.getObject(name) if doc is not None and kind not in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.VISE, ui_fixtures.JAW, ui_fixtures.TABLE) else None
         job = cam.setup_of(obj) if obj is not None else None
         view = None
         fixture = ui_fixtures.entry(doc, kind, name)
@@ -499,7 +519,7 @@ class ProjectPanel(QtWidgets.QWidget):
         """(kind, document object) of the current list entry, or None."""
         item = self.tree.currentItem()
         doc = FreeCAD.ActiveDocument
-        if item is None or doc is None or item.data(0, KIND_ROLE) in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.VISE, ui_fixtures.JAW):
+        if item is None or doc is None or item.data(0, KIND_ROLE) in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.VISE, ui_fixtures.JAW, ui_fixtures.TABLE):
             return None
         obj = doc.getObject(item.data(0, NAME_ROLE))
         return (item.data(0, KIND_ROLE), obj) if obj is not None else None

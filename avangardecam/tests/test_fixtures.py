@@ -165,6 +165,36 @@ class TestFixturesModel(unittest.TestCase):
         with self.assertRaises(fixtures.FixtureError):
             fixtures.Fixture((fixtures.Vise(kind="other"),)).validate()
 
+    def test_hidden_in_3d(self):
+        """The eye in the list: a vise, a jaw (its body and parallel too), the
+        table or the whole fixture left out of the drawing, saved with it;
+        the blocks checked against the tool stay all there."""
+        two = fixtures.vises(2)
+        every = fixtures.blocks(two, BAR)
+        self.assertEqual(fixtures.shown(two, every), every)
+        jaw = two.with_hidden(fixtures.view_key(0, fixtures.MOVING), True)
+        left = fixtures.shown(jaw, every)
+        self.assertEqual({b.part for b in every if b not in left}, {"jaw", "body", "parallel"})
+        self.assertTrue(all(b.vise == 0 and b.jaw == fixtures.MOVING for b in every if b not in left))
+        vise = jaw.with_hidden(fixtures.view_key(1), True)
+        self.assertTrue(all(b.vise == 0 for b in fixtures.shown(vise, every)))
+        self.assertTrue(fixtures.table_shown(vise))
+        self.assertFalse(fixtures.table_shown(vise.with_hidden(fixtures.TABLE, True)))
+        whole = vise.with_hidden(fixtures.view_key(), True)
+        self.assertEqual(fixtures.shown(whole, every), [])
+        self.assertFalse(fixtures.table_shown(whole))
+        self.assertEqual(fixtures.from_text(fixtures.to_text(whole)), whole)
+        self.assertEqual(fixtures.blocks(whole, BAR), every)  # still checked
+        shown = whole.with_hidden(fixtures.view_key(), False).with_hidden("1", False).with_hidden("0:1", False)
+        self.assertEqual(shown, two)
+        self.assertNotIn("hidden", fixtures.to_text(two))  # files without it as before
+
+    def test_vise_titles(self):
+        """The project list names a vise by its kind, numbered with two."""
+        nc = fixtures.Fixture((fixtures.nc_vise(),))
+        self.assertEqual(fixtures.vise_title(nc, 0), "NC vise 125")
+        self.assertEqual(fixtures.vise_title(fixtures.vises(2), 1), "Vise with bed and rails 2")
+
 
 @unittest.skipIf(FreeCAD is None, "needs FreeCAD (run inside FreeCADCmd)")
 class TestFixturesEngine(unittest.TestCase):

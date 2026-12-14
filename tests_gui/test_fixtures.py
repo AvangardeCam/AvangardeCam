@@ -2,13 +2,15 @@
 # one vise at first with parallels 10 x 28 from the standard set on both
 # jaws ("Other size" opens the size fields). The vise is drawn around the
 # stock (bed, 2 rails, 2 bodies, 2 jaws, 2 parallels: 9 boxes) and listed
-# under the setup: One vise > Vise > Fixed jaw, Moving jaw; the details say
+# under the setup: Fixtures > the vise by its kind (closed) > Fixed jaw, Moving
+# jaw, Machine table; the details say
 # how much of the stock each jaw holds. A right click on the moving jaw:
 # Edit jaw... (a parallel 0 thick refused in the red line), parallel 10 x 18
 # and moved Z -2: only that jaw changes, one undo step (undo, redo). A right
 # click on the vise: Edit vise...: the stock 9 out at X- typed moves it X +50.5. On the fixture: Edit
 # fixture... to two NC vises (12 boxes, Vise 1 and Vise 2 listed); Delete takes
-# it away, undo brings it back.
+# it away, undo brings it back. Turn off / on. The eye beside a jaw, the
+# table and the whole fixture hides them in 3D, the checks keep them.
 #
 # Run like test_project.py (see README.md), with demo_bridge.step
 # (40 x 20 x 12).
@@ -206,9 +208,14 @@ def step3():
     check(drawn() == 9, "bed, rails, bodies, jaws and parallels drawn: {}".format(drawn()))
     check(table_drawn() == 7, "the machine's table under the vise: {}".format(table_drawn()))
     found = item("fixture", job().Name)
-    check(found is not None and found.text(0) == "One vise", "the fixture listed under the setup")
+    check(found is not None and found.text(0) == "Fixtures", "the fixture listed under the setup")
     vise = item("vise", job().Name + ":0")
-    check(vise is not None and vise.text(0) == "Vise" and vise.parent() is found, "the vise under it")
+    title = model().vise_title(fixture, 0)
+    check(vise is not None and vise.text(0) == title and vise.parent() is found, "the vise under it by its kind: " + title)
+    check(vise is not None and not vise.isExpanded(), "the vise closed: its jaws when it is opened")
+    names = [found.child(i).text(0) for i in range(found.childCount())] if found is not None else []
+    check(names[-1:] == ["Machine table"], "the machine's table listed under the fixture: {}".format(names))
+    check(vise is not None and not vise.icon(1).isNull(), "an eye beside the vise")
     if vise is not None:
         names = [vise.child(i).text(0) for i in range(vise.childCount())]
         check(names == ["Fixed jaw  (parallel 10 × 28)", "Moving jaw  (parallel 10 × 28)"], "its jaws listed: {}".format(names))  # fmt: skip
@@ -309,7 +316,7 @@ def step7():
     shot("fixtures_07_nc")
     found = item("fixture", job().Name)
     names = [found.child(i).text(0) for i in range(found.childCount())] if found is not None else []
-    check(found is not None and found.text(0) == "Two vises" and names == ["Vise 1", "Vise 2"], "the list: {}".format(names))
+    check(found is not None and found.text(0) == "Fixtures" and names == ["NC vise 125 1", "NC vise 125 2", "Machine table"], "the list: {}".format(names))
     FreeCADGui.ActiveDocument.ActiveView.fitAll()
     shot("fixtures_06_two_vises")
     menu = right_click(found)
@@ -355,6 +362,46 @@ def step9():
         app_process()
     check(engine().fixture_of(job()).on and drawn() == 12 and table_drawn() == 7, "on again: drawn, the table too")
     check(len(fixture_crashes.obstacles(job(), None)) == 12, "on: its boxes to check the tool against")
+    later(300, step10)
+
+
+def eye(kind, name):
+    """A click on the eye beside an entry of the list."""
+    found = item(kind, name)
+    check(found is not None and not found.icon(1).isNull(), "an eye beside {} {}".format(kind, name))
+    if found is not None:
+        panel().tree.setCurrentItem(found)
+        panel()._on_clicked(found, 1)
+        app_process()
+
+
+@safe
+def step10():
+    vise = item("vise", job().Name + ":0")
+    vise.setExpanded(True)
+    app_process()
+    eye("jaw", job().Name + ":0:1")
+    check(model().is_hidden(engine().fixture_of(job()), "0:1"), "the eye: the moving jaw hidden")
+    check(drawn() == 10, "its jaw and parallel not drawn: {}".format(drawn()))
+    found = item("vise", job().Name + ":0")
+    check(found is not None and found.isExpanded(), "the vise stays open after the list is made anew")
+    eye("table", job().Name + ":table")
+    check(table_drawn() == 0, "the eye: the table hidden")
+    from avangardecam.engine import fixture_crashes
+
+    check(len(fixture_crashes.obstacles(job(), None)) == 12, "hidden parts still checked against the tool")
+    shot("fixtures_08_eyes")
+    eye("fixture", job().Name)
+    check(drawn() == 0 and table_drawn() == 0, "the eye of the fixture: all of it hidden")
+    eye("fixture", job().Name)
+    check(drawn() == 10, "shown again: what was hidden on its own stays hidden")
+    FreeCAD.ActiveDocument.undo()
+    FreeCAD.ActiveDocument.undo()
+    FreeCAD.ActiveDocument.undo()
+    FreeCAD.ActiveDocument.undo()
+    app_process()
+    panel().refresh()
+    check(drawn() == 12 and table_drawn() == 7, "undo: all of it drawn again")
     finish()
 
 

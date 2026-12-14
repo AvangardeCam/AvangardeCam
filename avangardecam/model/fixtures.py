@@ -162,6 +162,7 @@ class Fixture:
     along: str = ALONG_Y
     on: bool = True  # off: kept, but neither drawn nor checked against
     table: bool = False  # the machine's table drawn under it and checked against
+    hidden: tuple = ()  # parts not drawn, still checked (view_key: ALL, TABLE, "<vise>", "<vise>:<jaw>")
 
     def validate(self):
         if len(self.vises) not in (1, 2):
@@ -178,6 +179,41 @@ class Fixture:
 
     def with_jaw(self, vise, index, jaw):
         return self.with_vise(vise, self.vises[vise].with_jaw(index, jaw))
+
+    def with_hidden(self, key, hide):
+        """The fixture with a part hidden in 3D or shown again (only the view)."""
+        rest = tuple(k for k in self.hidden if k != key)
+        return replace(self, hidden=tuple(sorted(rest + (key,))) if hide else rest)
+
+
+# -- hiding parts in 3D (the eye in the project list; checks go on) ------------------------
+
+ALL = "all"  # the whole fixture with the table
+TABLE = "table"  # the machine's table
+
+
+def view_key(vise=None, jaw=None):
+    """The key of the whole fixture (no vise), a vise or a jaw in Fixture.hidden."""
+    if vise is None:
+        return ALL
+    return str(vise) if jaw is None else "{}:{}".format(vise, jaw)
+
+
+def is_hidden(fixture, key):
+    return key in fixture.hidden
+
+
+def shown(fixture, found):
+    """The blocks of the fixture drawn in 3D: those of hidden vises and
+    jaws left out (all of them with the whole fixture hidden)."""
+    hidden = set(fixture.hidden)
+    if ALL in hidden:
+        return []
+    return [b for b in found if view_key(b.vise) not in hidden and (b.jaw is None or view_key(b.vise, b.jaw) not in hidden)]
+
+
+def table_shown(fixture):
+    return not ({ALL, TABLE} & set(fixture.hidden))
 
 
 def nc_vise():
@@ -203,6 +239,12 @@ def vise_name(fixture, index):
     return "Vise" if len(fixture.vises) == 1 else "Vise {}".format(index + 1)
 
 
+def vise_title(fixture, index):
+    """A vise in the project list: its kind, numbered with two vises."""
+    name = kind_name(fixture.vises[index].kind)
+    return name if len(fixture.vises) == 1 else "{} {}".format(name, index + 1)
+
+
 def jaw_name(index):
     return "Fixed jaw" if index == FIXED else "Moving jaw"
 
@@ -212,6 +254,8 @@ def jaw_name(index):
 
 def to_text(fixture):
     data = {"kind": KIND, "along": fixture.along, "vises": [asdict(v) for v in fixture.vises], "on": fixture.on, "table": fixture.table}
+    if fixture.hidden:
+        data["hidden"] = list(fixture.hidden)
     return json.dumps(data, sort_keys=True)
 
 
@@ -234,7 +278,8 @@ def from_text(text):
             item = dict(item)
             jaws = tuple(_jaw(j) for j in item.pop("jaws"))
             found.append(Vise(jaws=jaws, **item))
-        return Fixture(tuple(found), data.get("along", ALONG_Y), bool(data.get("on", True)), bool(data.get("table", False)))
+        hidden = tuple(str(k) for k in data.get("hidden", ()))
+        return Fixture(tuple(found), data.get("along", ALONG_Y), bool(data.get("on", True)), bool(data.get("table", False)), hidden)
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 

@@ -147,8 +147,11 @@ objects of its own, goes with the setup and is undone with it. It is laid out an
 as it is (`model.fixtures.blocks`: the jaws at the stock's sides, the stock on the vise's highest
 parallel, two vises holding a long stock near its ends), so other allowances or a moved zero point
 keep it at the stock. `ui/fixtures.draw` draws it in the setup's node (unpickable boxes); the project
-list shows Fixture > Vise > Fixed jaw, Moving jaw under the setup, and a right click edits the
-fixture, one vise (moved, its size) or one jaw (moved with its body and parallel, its parallel).
+list shows Fixtures > each vise by its kind (closed: Fixed jaw, Moving jaw inside), Machine table
+under the setup, and a right click edits the fixture, one vise (moved, its size) or one jaw (moved
+with its body and parallel, its parallel). An eye in the list's second column hides a part, a vise,
+a jaw, the table or all of it in 3D (`Fixture.hidden`, saved with it, one undo step); it is still
+checked. Entries the user opened or closed stay so when the list is made anew.
 The fixture can be turned off (kept, neither drawn nor checked) and the machine's table turned on
 under it (off at first). While the fixture is on, Verify and Play check the tool against its boxes
 and the table's (`model/engine/ui fixture_crashes.py`): every move, rapid or cutting, with the

@@ -4,7 +4,9 @@
 setup, each with its two jaws and the parallels the user puts in (stuck to
 the inside of each jaw, from a standard set or of any size). The fixture is
 drawn in 3D around the stock (draw, called by ui.scene) and listed under the
-setup in the project list: Fixture > Vise > Fixed jaw, Moving jaw. A right
+setup in the project list: Fixtures > the vise by its kind (closed) > Fixed
+jaw, Moving jaw, and the machine's table; an eye beside each one hides it
+in 3D (only the view, model.fixtures.shown), one undo step. A right
 click edits the fixture as a whole or deletes it, edits one vise (moved
 along X, Y and Z, its size) or one jaw alone (moved along X, Y and Z, its
 parallel and the parallel's height). Every change is one undo step.
@@ -17,7 +19,7 @@ from dataclasses import replace
 
 import FreeCADGui
 
-from PySide import QtWidgets
+from PySide import QtCore, QtWidgets
 
 from avangardecam import tr
 from avangardecam.engine import ProjectError
@@ -38,6 +40,7 @@ COLORS = {
 FIXTURE = "fixture"  # kinds of the project list's entries: the fixture's name is its Job's,
 VISE = "vise"  # a vise's "<Job name>:<vise>",
 JAW = "jaw"  # a jaw's "<Job name>:<vise>:<jaw>"
+TABLE = "table"  # the machine's table: "<Job name>:table"
 
 MANUAL = (
     "One vise or two for the setup, of two kinds: an NC vise 125 (one long body under both jaws, the parallels "
@@ -48,7 +51,8 @@ MANUAL = (
     "parallel of the vise; the other parallel stands on the same seat, so a lower one leaves a gap. Two vises stand "
     "side by side along the jaws and hold a long stock near its ends. The fixture follows the stock: other "
     "allowances or a moved zero point keep the jaws at its sides.\n\nIn the project list the fixture is under its "
-    "setup. A right click on it: Edit fixture... (one vise or two, the parallels of all, the machine's table), Turn "
+    "setup: Fixtures, each vise by its kind (open it for its jaws), the machine's table. The eye beside each one "
+    "hides it in 3D or shows it again; only the view: Verify and Play still check it. A right click on Fixtures: Edit fixture... (one vise or two, the parallels of all, the machine's table), Turn "
     "off / Turn on, Delete. On a vise: Edit "
     "vise... moves it along the setup's X, Y and Z, or sets how far the stock sticks out past the jaws on either "
     "side (the vise moved to give it), and changes its size. On a jaw: Edit jaw... moves that jaw alone "
@@ -74,8 +78,9 @@ def draw(job, on):
             root.removeChild(i)
     from avangardecam.ui import machine_table
 
-    machine_table.draw(job, on)  # the machine's table under it
-    found = engine.blocks(job) if on else []
+    fixture = engine.fixture_of(job)
+    machine_table.draw(job, on and (fixture is None or model.table_shown(fixture)))  # the machine's table under it
+    found = model.shown(fixture, engine.blocks(job)) if on and fixture is not None else []
     if not found:
         return
     from pivy import coin
@@ -361,7 +366,8 @@ class FixtureDialog(_Dialog):
             jaws = tuple(model.Jaw(*old.jaws[j].shift, parallel=parallels[j]) for j in (model.FIXED, model.MOVING))
             found.append(model.Vise(_value(self.width_box), _value(self.height_box), old.jaw_thickness_mm, old.body_thickness_mm, *old.shift, jaws=jaws, kind=kind))  # fmt: skip
         on = self.old.on if self.old is not None else True
-        return model.Fixture(tuple(found), self.along.currentData(), on, self.table.isChecked())
+        hidden = self.old.hidden if self.old is not None else ()
+        return model.Fixture(tuple(found), self.along.currentData(), on, self.table.isChecked(), hidden)
 
 
 class ViseDialog(_Dialog):
@@ -599,36 +605,89 @@ def jaw_key(job, vise, index):
     return "{}:{}:{}".format(job.Name, vise, index)
 
 
+EYE_ROLE = QtCore.Qt.UserRole + 7  # the view_key of a part, in the eye's column
+EYE_COLUMN = 1
+
+
+def table_key(job):
+    return "{}:{}".format(job.Name, model.TABLE)
+
+
+def _eye(item, fixture, key):
+    """The eye in the second column: click it to hide the part in 3D or show it again."""
+    from avangardecam.ui import icons
+
+    hidden = model.is_hidden(fixture, key)
+    item.setIcon(EYE_COLUMN, icons.get("AvangardeCam_EyeHidden" if hidden else "AvangardeCam_Eye"))
+    item.setData(EYE_COLUMN, EYE_ROLE, key)
+    tip = tr("Hidden in 3D: click to show it") if hidden else tr("Click to hide it in 3D")
+    item.setToolTip(EYE_COLUMN, tip + ". " + tr("Only the view: Verify and Play still check it (Turn off stops that)"))
+
+
 def add_to_list(panel, setup_item, job):
-    """The setup's fixture, its vises and their jaws under the setup's entry
-    (called after the stock is added)."""
+    """The setup's fixture under the setup's entry (called after the stock
+    is added): Fixtures > each vise by its kind (closed: its jaws inside),
+    the machine's table; an eye beside each one hides it in 3D."""
     fixture = engine.fixture_of(job)
     if fixture is None:
         return
-    name = tr(model.fixture_name(fixture))
+    name = tr("Fixtures")
     if not fixture.on:
         name = "{}  ({})".format(name, tr("off"))
     item = panel._add_item(setup_item, FIXTURE, job.Name, name)
-    item.setToolTip(0, tr("Right click: Edit fixture..., Delete"))
+    item.setToolTip(0, tr("Right click: Edit fixture..., Turn off, Delete"))
+    _eye(item, fixture, model.view_key())
     for v, vise in enumerate(fixture.vises):
-        child = panel._add_item(item, VISE, vise_key(job, v), tr(model.vise_name(fixture, v)))
-        child.setToolTip(0, tr("Right click: Edit vise... (move it, its size)"))
+        child = panel._add_item(item, VISE, vise_key(job, v), tr(model.vise_title(fixture, v)))
+        child.setToolTip(0, tr("Right click: Edit vise... (move it, its size). Open it for its jaws"))
+        _eye(child, fixture, model.view_key(v))
         for j, jaw in enumerate(vise.jaws):
             leaf = panel._add_item(child, JAW, jaw_key(job, v, j), jaw_text(jaw, j))
             leaf.setToolTip(0, tr("Right click: Edit jaw... (move it, its parallel)"))
-        child.setExpanded(True)
+            _eye(leaf, fixture, model.view_key(v, j))
+        child.setExpanded(False)  # its jaws when the user opens it
+    if fixture.table:
+        leaf = panel._add_item(item, TABLE, table_key(job), tr("Machine table"))
+        leaf.setToolTip(0, tr("Shown and checked while the fixture's window has Machine table ticked"))
+        _eye(leaf, fixture, model.TABLE)
     item.setExpanded(True)
 
 
+def eye_clicked(doc, kind, name, key):
+    """A click on the eye of a list entry (kind, name) of the fixture, its
+    EYE_ROLE key: the part hidden in 3D or shown again (one undo step).
+    False: no eye there."""
+    found = entry(doc, kind, name) if key else None
+    if found is None:
+        return False
+    job = found[0]
+    return hide(job, key, not model.is_hidden(engine.fixture_of(job), key), (kind, name))
+
+
+def hide(job, key, hidden, select=None):
+    """Hide a part of the fixture in 3D (model.view_key or model.TABLE) or show it again."""
+    fixture = engine.fixture_of(job)
+    if fixture is None or model.is_hidden(fixture, key) == hidden:
+        return False
+    step = tr("Hide in 3D") if hidden else tr("Show in 3D")
+    if not _change(job, step, lambda: engine.set_fixture(job, fixture.with_hidden(key, hidden))):
+        return False
+    _select(*(select or (FIXTURE, job.Name)))
+    return True
+
+
 def entry(doc, kind, name):
-    """(job, vise index or None, jaw index or None) of a FIXTURE, VISE or JAW entry, or None."""
-    if doc is None or kind not in (FIXTURE, VISE, JAW) or not name:
+    """(job, vise index or None, jaw index or None) of a FIXTURE, VISE or JAW
+    entry, (job, model.TABLE, None) of the TABLE entry, or None."""
+    if doc is None or kind not in (FIXTURE, VISE, JAW, TABLE) or not name:
         return None
     parts = name.split(":")
     job = doc.getObject(parts[0])
     fixture = engine.fixture_of(job) if job is not None else None
     if fixture is None:
         return None
+    if kind == TABLE:
+        return (job, model.TABLE, None) if fixture.table else None
     try:
         numbers = [int(p) for p in parts[1:]]
     except ValueError:
@@ -654,7 +713,9 @@ def menu(job, vise, jaw, parent=None):
         action.setToolTip(tip)
         action.triggered.connect(slot)
 
-    if vise is None:
+    if vise == model.TABLE:
+        add(tr("Edit fixture..."), "AvangardeCamEditFixture", tr("Untick Machine table there to take the table away"), lambda: ask(job))  # fmt: skip
+    elif vise is None:
         add(tr("Edit fixture..."), "AvangardeCamEditFixture", tr("One vise or two, across X or Y, the parallels of all the jaws"), lambda: ask(job))  # fmt: skip
         if engine.fixture_of(job).on:
             add(tr("Turn off"), "AvangardeCamTurnFixtureOff", tr("Keep the fixture, but neither draw it nor check the tool against it"), lambda: turn(job, False))  # fmt: skip
@@ -674,10 +735,23 @@ def view(job, vise, jaw):
     from avangardecam.ui import details
 
     fixture = engine.fixture_of(job)
-    note = tr("Right click on it in the list to change it or turn it off. Verify and Play check the tool against it while it is on (the tool up to its length, without its holder).")  # fmt: skip
+    note = tr("Right click on it in the list to change it or turn it off. Verify and Play check the tool against it while it is on (the tool up to its length, without its holder). The eye beside it in the list hides it in 3D, but it is still checked.")  # fmt: skip
+    if vise == model.TABLE:
+        from avangardecam.ui import machine_table
+
+        result = details.DetailsView(tr("Machine table"), note)
+        found = machine_table.machine()
+        result.add_row(tr("Machine"), found.name if found is not None else tr("not known"))
+        result.add_row(tr("Shown"), tr("no: hidden in 3D") if not model.table_shown(fixture) else tr("yes"))
+        row = machine_table.preset_row(job)
+        if row is not None:
+            result.add_row(*row)
+        result.add_button(tr("Edit fixture..."), lambda: ask(job), "AvangardeCamEditFixtureButton")
+        return result
     if vise is None:
-        result = details.DetailsView(tr(model.fixture_name(fixture)), note)
+        result = details.DetailsView(tr("Fixtures"), note)
         result.add_row(tr("Setup"), job.Label)
+        result.add_row(tr("Vises"), ", ".join(tr(model.kind_name(v.kind)) for v in fixture.vises))
         result.add_row(tr("Checked"), tr("in Verify and Play") if fixture.on else tr("no: turned off"))
         result.add_row(tr("Machine table"), tr("drawn and checked") if fixture.table else tr("not shown"))
         result.add_row(tr("Jaws"), tr("across Y") if fixture.along == model.ALONG_Y else tr("across X"))
@@ -696,7 +770,7 @@ def view(job, vise, jaw):
         return result
     v = fixture.vises[vise]
     if jaw is None:
-        result = details.DetailsView(tr(model.vise_name(fixture, vise)), note)
+        result = details.DetailsView(tr(model.vise_title(fixture, vise)), note)
         result.add_row(tr("Kind"), tr(model.kind_name(v.kind)))
         result.add_row(tr("Jaws"), "{} × {}".format(details.mm(v.jaw_width_mm), details.mm(v.jaw_height_mm)))
         result.add_row(tr("Moved"), _shift_text(v.shift))
@@ -717,7 +791,7 @@ def view(job, vise, jaw):
         result.add_button(tr("Edit vise..."), lambda: edit_vise(job, vise), "AvangardeCamEditViseButton")
         return result
     found = v.jaws[jaw]
-    title = "{}, {}".format(tr(model.vise_name(fixture, vise)), tr(model.jaw_name(jaw)))
+    title = "{}, {}".format(tr(model.vise_title(fixture, vise)), tr(model.jaw_name(jaw)).lower())
     result = details.DetailsView(title, note)
     result.add_row(tr("Moved"), _shift_text(found.shift))
     p = found.parallel
