@@ -183,6 +183,8 @@ def new_fixture(d):
     check(d.kind.currentData() == "nc125" and abs(d.height_box.property("rawValue") - 39.5) < 1e-6, "the NC vise 125 at first")
     d.kind.setCurrentIndex(d.kind.findData("schematic"))
     check(abs(d.height_box.property("rawValue") - 40.0) < 1e-6, "the vise with bed and rails: its jaws 40 high")
+    check(not d.table.isChecked(), "the machine's table off at first")
+    d.table.setChecked(True)
     groups = sorted(g.title() for g in d.findChildren(QtWidgets.QGroupBox))
     check(groups == ["Fixed jaw", "Moving jaw"], "a group per jaw: {}".format(groups))
     fields = d.parallels[1]
@@ -330,7 +332,35 @@ def step8():
 def step9():
     check(engine().fixture_of(job()) is not None and drawn() == 12, "undo: the fixture back")
     check(item("fixture", job().Name) is not None, "back in the list")
+    # turned off: kept, but neither drawn nor checked; on again
+    found = item("fixture", job().Name)
+    menu = right_click(found)
+    action = menu_action(menu, "AvangardeCamTurnFixtureOff")
+    menu.close()
+    check(action is not None, "the fixture's menu has Turn off")
+    if action is not None:
+        action.trigger()
+        app_process()
+    found = item("fixture", job().Name)
+    check(engine().fixture_of(job()).on is False and drawn() == 0 and table_drawn() == 0, "off: nothing drawn")
+    check(found is not None and found.text(0).endswith("(off)"), "off: kept in the list, marked")
+    from avangardecam.engine import fixture_crashes
+
+    check(fixture_crashes.obstacles(job(), None) == [], "off: nothing to check the tool against")
+    menu = right_click(item("fixture", job().Name))
+    action = menu_action(menu, "AvangardeCamTurnFixtureOn")
+    menu.close()
+    if action is not None:
+        action.trigger()
+        app_process()
+    check(engine().fixture_of(job()).on and drawn() == 12 and table_drawn() == 7, "on again: drawn, the table too")
+    check(len(fixture_crashes.obstacles(job(), None)) == 12, "on: its boxes to check the tool against")
     finish()
+
+
+def app_process():
+    for _ in range(5):
+        QtWidgets.QApplication.processEvents()
 
 
 def finish():

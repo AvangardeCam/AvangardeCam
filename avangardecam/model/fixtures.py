@@ -160,6 +160,8 @@ class Vise:
 class Fixture:
     vises: tuple = (Vise(),)  # one or two, side by side along the jaws
     along: str = ALONG_Y
+    on: bool = True  # off: kept, but neither drawn nor checked against
+    table: bool = False  # the machine's table drawn under it and checked against
 
     def validate(self):
         if len(self.vises) not in (1, 2):
@@ -209,7 +211,7 @@ def jaw_name(index):
 
 
 def to_text(fixture):
-    data = {"kind": KIND, "along": fixture.along, "vises": [asdict(v) for v in fixture.vises]}
+    data = {"kind": KIND, "along": fixture.along, "vises": [asdict(v) for v in fixture.vises], "on": fixture.on, "table": fixture.table}
     return json.dumps(data, sort_keys=True)
 
 
@@ -232,7 +234,7 @@ def from_text(text):
             item = dict(item)
             jaws = tuple(_jaw(j) for j in item.pop("jaws"))
             found.append(Vise(jaws=jaws, **item))
-        return Fixture(tuple(found), data.get("along", ALONG_Y))
+        return Fixture(tuple(found), data.get("along", ALONG_Y), bool(data.get("on", True)), bool(data.get("table", False)))
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 

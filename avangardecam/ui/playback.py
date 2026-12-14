@@ -156,6 +156,10 @@ def feed_text(step):
 def crash_text(crash, lines):
     """What the machine ran into (model.playback_stock.PlayedCrash), the
     block of the program by its number."""
+    from avangardecam.ui import fixture_crashes
+
+    if fixture_crashes.is_fixture(crash):  # the fixture or the machine's table
+        return fixture_crashes.crash_text(crash, lines)
     what = tr("FMAX into material") if crash.kind == model_crashes.RAPID else tr("Shank in material")
     block = lines[crash.line].split(" ", 1)[0] if crash.line is not None and crash.line < len(lines) else "?"
     return tr("{}: block {} ({:.1f} mm³)").format(what, block, crash.volume_mm3)
@@ -495,6 +499,10 @@ class SimulationWindow(QtWidgets.QMainWindow):
         self.behind = False  # playing: the stock could not be cut up to the time in PLAY_CUT_S
         self._line_shown = 0.0  # monotonic time the program's line was last selected
         self.crashes = []  # model.playback_stock.PlayedCrash found so far, in time order
+        from avangardecam.ui import fixture_crashes
+
+        # into the fixture: known before it plays, among the crashes from the start
+        self.fixture_crashes, self.obstacles = fixture_crashes.played(job, prepared)
         self.timer = QtCore.QTimer(self)
         self.timer.setInterval(_FRAME_MS)
         self.timer.timeout.connect(self._tick)
@@ -695,6 +703,9 @@ class SimulationWindow(QtWidgets.QMainWindow):
             lines = [[(x, y, b.z_min) for x, y in corners], [(x, y, b.z_max) for x, y in corners]]
             lines += [[(x, y, b.z_min), (x, y, b.z_max)] for x, y in corners[:4]]
             self.scene.add_lines(lines, (0.2, 0.2, 0.2))
+            from avangardecam.ui import fixture_crashes
+
+            fixture_crashes.draw(self.scene, self.obstacles)  # the vises the tool must stay out of
             size = 0.12 * max(b.x_max - b.x_min, b.y_max - b.y_min, b.z_max - b.z_min)
         else:
             size = 10.0
@@ -767,10 +778,12 @@ class SimulationWindow(QtWidgets.QMainWindow):
     def _take_crashes(self):
         """The crashes the stock found since, shown; while it plays it
         stops at the first new one, at the end of its block."""
-        if self.material is None or len(self.material.crashes) == len(self.crashes):
+        if self.material is None or len(self.material.crashes) + len(self.fixture_crashes) == len(self.crashes):
             return
+        from avangardecam.ui import fixture_crashes
+
         known = {(c.kind, c.segment) for c in self.crashes}
-        self.crashes = playback_stock.played_crashes(self.material)
+        self.crashes = fixture_crashes.merged(playback_stock.played_crashes(self.material), self.fixture_crashes)
         new = [c for c in self.crashes if (c.kind, c.segment) not in known]
         for crash in new:
             if crash.line is not None:

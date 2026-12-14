@@ -92,6 +92,10 @@ obrót 90°/180°).
    zamiar, Manipulate detail, preset wyliczony z łańcucha. Imadło przestaje być układane wokół stocka.
 4. **Kolizje:** ruchy maszyny przeniesione do osi maszyny i sprawdzone z wyposażeniem i stołem w Play
    i Verify.
+   **Zaczęte (14.12.2026, user: „imadła i maszyna dopiero, jeśli ktoś je włączy”):** Fixture można
+   wyłączyć (Turn off), a stół włączyć w oknie Fixture (domyślnie wyłączony). Przy włączonym Fixture
+   Verify i Play sprawdzają narzędzie (walec na całą długość narzędzia, bez oprawki) z bryłami imadeł i
+   stołu, na razie w osiach setupu (`fixture_crashes.py`). Tylko narzędzie wzdłuż Z.
 5. **Później:** przesuwanie imadła razem z detalem (ptaszek „move with stock”, schowany do tego czasu),
    kilka detali i kilka imadeł naraz, inne wyposażenie (opór stały, płyta, kostka), 5 osi (wyposażenie
    na stole obrotowym obraca się z jego osiami: najpierw musi działać łańcuch 3-osiowy).

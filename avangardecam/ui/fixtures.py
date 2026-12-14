@@ -9,7 +9,8 @@ click edits the fixture as a whole or deletes it, edits one vise (moved
 along X, Y and Z, its size) or one jaw alone (moved along X, Y and Z, its
 parallel and the parallel's height). Every change is one undo step.
 
-Only drawn for now: Simulate, Verify and the program do not know it yet.
+While the fixture is on, Verify and Play check the tool against it
+(engine.fixture_crashes); turned off it is kept, but neither drawn nor checked.
 """
 
 from dataclasses import replace
@@ -47,11 +48,14 @@ MANUAL = (
     "parallel of the vise; the other parallel stands on the same seat, so a lower one leaves a gap. Two vises stand "
     "side by side along the jaws and hold a long stock near its ends. The fixture follows the stock: other "
     "allowances or a moved zero point keep the jaws at its sides.\n\nIn the project list the fixture is under its "
-    "setup. A right click on it: Edit fixture... (one vise or two, the parallels of all), Delete. On a vise: Edit "
+    "setup. A right click on it: Edit fixture... (one vise or two, the parallels of all, the machine's table), Turn "
+    "off / Turn on, Delete. On a vise: Edit "
     "vise... moves it along the setup's X, Y and Z, or sets how far the stock sticks out past the jaws on either "
     "side (the vise moved to give it), and changes its size. On a jaw: Edit jaw... moves that jaw alone "
-    "(its body and parallel go with it) and changes its parallel.\n\nFor now the fixture is only drawn: Simulate, "
-    "Verify and the NC program do not check the tool against it yet."
+    "(its body and parallel go with it) and changes its parallel.\n\nWhile the fixture is on, Verify and Play "
+    "check the tool against it, and against the machine's table when that is on too: every move, rapid or "
+    "cutting, with the tool as a cylinder as wide as its widest part and as long as the tool (its holder is not "
+    "checked). A tool turned off the Z axis is not checked."
 )
 
 
@@ -313,6 +317,11 @@ class FixtureDialog(_Dialog):
         self.height_box.setToolTip(tr("From the vise's seat"))
         form.addRow(tr("Jaw width") + ":", self.width_box)
         form.addRow(tr("Jaw height") + ":", self.height_box)
+        self.table = QtWidgets.QCheckBox(tr("The machine's table under the vises"))
+        self.table.setObjectName("AvangardeCamFixtureTable")
+        self.table.setToolTip(tr("Drawn, and Verify and Play check the tool against it too"))
+        self.table.setChecked(start.table)
+        form.addRow("", self.table)
         self.parallels = []
         for index, name in ((model.FIXED, "Fixed"), (model.MOVING, "Moving")):
             group = QtWidgets.QGroupBox(tr(model.jaw_name(index)))
@@ -351,7 +360,8 @@ class FixtureDialog(_Dialog):
                 old = replace(_kind_vise(kind), shift_x_mm=old.shift_x_mm, shift_y_mm=old.shift_y_mm, shift_z_mm=old.shift_z_mm, jaws=old.jaws)  # fmt: skip
             jaws = tuple(model.Jaw(*old.jaws[j].shift, parallel=parallels[j]) for j in (model.FIXED, model.MOVING))
             found.append(model.Vise(_value(self.width_box), _value(self.height_box), old.jaw_thickness_mm, old.body_thickness_mm, *old.shift, jaws=jaws, kind=kind))  # fmt: skip
-        return model.Fixture(tuple(found), self.along.currentData())
+        on = self.old.on if self.old is not None else True
+        return model.Fixture(tuple(found), self.along.currentData(), on, self.table.isChecked())
 
 
 class ViseDialog(_Dialog):
@@ -556,6 +566,19 @@ def edit_jaw(job, vise, index, jaw=None):
     return True
 
 
+def turn(job, on):
+    """A right click on the fixture > Turn off / Turn on: kept, but neither
+    drawn nor checked against while off."""
+    fixture = engine.fixture_of(job)
+    if fixture is None or fixture.on == on:
+        return False
+    step = tr("Turn fixture on") if on else tr("Turn fixture off")
+    if not _change(job, step, lambda: engine.set_fixture(job, replace(fixture, on=on))):
+        return False
+    _select(FIXTURE, job.Name)
+    return True
+
+
 def delete(job):
     if engine.fixture_of(job) is None:
         return False
@@ -582,7 +605,10 @@ def add_to_list(panel, setup_item, job):
     fixture = engine.fixture_of(job)
     if fixture is None:
         return
-    item = panel._add_item(setup_item, FIXTURE, job.Name, tr(model.fixture_name(fixture)))
+    name = tr(model.fixture_name(fixture))
+    if not fixture.on:
+        name = "{}  ({})".format(name, tr("off"))
+    item = panel._add_item(setup_item, FIXTURE, job.Name, name)
     item.setToolTip(0, tr("Right click: Edit fixture..., Delete"))
     for v, vise in enumerate(fixture.vises):
         child = panel._add_item(item, VISE, vise_key(job, v), tr(model.vise_name(fixture, v)))
@@ -630,6 +656,10 @@ def menu(job, vise, jaw, parent=None):
 
     if vise is None:
         add(tr("Edit fixture..."), "AvangardeCamEditFixture", tr("One vise or two, across X or Y, the parallels of all the jaws"), lambda: ask(job))  # fmt: skip
+        if engine.fixture_of(job).on:
+            add(tr("Turn off"), "AvangardeCamTurnFixtureOff", tr("Keep the fixture, but neither draw it nor check the tool against it"), lambda: turn(job, False))  # fmt: skip
+        else:
+            add(tr("Turn on"), "AvangardeCamTurnFixtureOn", tr("Draw the fixture and check the tool against it in Verify and Play"), lambda: turn(job, True))  # fmt: skip
         result.addSeparator()
         add(tr("Delete"), "AvangardeCamDeleteFixture", tr("Take the fixture away from the setup"), lambda: delete(job))
     elif jaw is None:
@@ -644,10 +674,12 @@ def view(job, vise, jaw):
     from avangardecam.ui import details
 
     fixture = engine.fixture_of(job)
-    note = tr("Right click on it in the list to change it. For now only drawn: Simulate, Verify and the program do not check the tool against it yet.")  # fmt: skip
+    note = tr("Right click on it in the list to change it or turn it off. Verify and Play check the tool against it while it is on (the tool as a cylinder as long as the tool, without its holder).")  # fmt: skip
     if vise is None:
         result = details.DetailsView(tr(model.fixture_name(fixture)), note)
         result.add_row(tr("Setup"), job.Label)
+        result.add_row(tr("Checked"), tr("in Verify and Play") if fixture.on else tr("no: turned off"))
+        result.add_row(tr("Machine table"), tr("drawn and checked") if fixture.table else tr("not shown"))
         result.add_row(tr("Jaws"), tr("across Y") if fixture.along == model.ALONG_Y else tr("across X"))
         for v in range(len(fixture.vises)):
             for j in (model.FIXED, model.MOVING):

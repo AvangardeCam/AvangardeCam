@@ -62,9 +62,10 @@ def remove(job):
 
 
 def blocks(job):
-    """The fixture's boxes in the setup's coordinates (the Job's), or []."""
+    """The fixture's boxes in the setup's coordinates (the Job's), or []
+    (none, or turned off)."""
     fixture = fixture_of(job)
-    if fixture is None or job.Stock is None:
+    if fixture is None or not fixture.on or job.Stock is None:
         return []
     return model.blocks(fixture, cam.stock_bounds(job))
 

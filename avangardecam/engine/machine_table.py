@@ -16,10 +16,11 @@ def top(job):
 
 
 def blocks(job, machine):
-    """The table's boxes (model.machine_table.Block) or [] (no fixture, or
-    a machine whose table is not known)."""
+    """The table's boxes (model.machine_table.Block) or [] (no fixture, the
+    table not turned on, or a machine whose table is not known)."""
+    fixture = fixtures.fixture_of(job)
     at = top(job)
-    if machine is None or at is None:
+    if machine is None or at is None or not fixture.table:
         return []
     return model.blocks(machine.table, at)
 

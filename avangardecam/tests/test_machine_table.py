@@ -6,6 +6,7 @@ avangardecam.tests.test_machine_table), the engine one needs FreeCADCmd
 (tests/run.py)."""
 
 import unittest
+from dataclasses import replace
 
 try:
     import FreeCAD
@@ -92,6 +93,9 @@ class TestMachineTableEngine(unittest.TestCase):
         self.assertEqual(engine.blocks(self.job, MACHINE), [])
         self.assertIsNone(engine.preset(self.job, MACHINE))
         engine_fixtures.set_fixture(self.job, fixtures.vises(1))
+        self.assertEqual(engine.blocks(self.job, MACHINE), [], "the table not turned on")
+        self.assertIsNotNone(engine.preset(self.job, MACHINE), "the preset all the same")
+        engine_fixtures.set_fixture(self.job, replace(fixtures.vises(1), table=True))
         bed = next(b.bounds for b in engine_fixtures.blocks(self.job) if b.part == "bed")
         found = engine.blocks(self.job, MACHINE)
         self.assertEqual(len(found), 7)
@@ -100,6 +104,8 @@ class TestMachineTableEngine(unittest.TestCase):
         x, y, z = engine.preset(self.job, MACHINE)
         self.assertAlmostEqual(z, -211.046 - bed.z_min)
         self.assertAlmostEqual(x, 504.5 - (bed.x_min + bed.x_max) / 2.0)
+        engine_fixtures.set_fixture(self.job, replace(fixtures.vises(1), table=True, on=False))
+        self.assertEqual(engine.blocks(self.job, MACHINE), [], "the fixture turned off: no table either")
 
 
 if __name__ == "__main__":

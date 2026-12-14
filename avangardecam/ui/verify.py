@@ -257,6 +257,9 @@ class VerifyWindow(QtWidgets.QDialog):
         try:
             self.doc.recompute()
             prepared = engine_verify.prepare(self.job, postprocessors.last())
+            from avangardecam.ui import fixture_crashes
+
+            self._fixture = fixture_crashes.verify_check(self.job, prepared)  # the vises, the table
         except Exception as exc:  # ProjectError and what FreeCAD raises, shown in the window
             state.update(done=True, error=exc)
             self._poll()
@@ -288,7 +291,9 @@ class VerifyWindow(QtWidgets.QDialog):
             return
         self.result = state["result"]
         self.step.setText(tr("Done"))
-        self.report.setHtml(report_html(self.result))
+        from avangardecam.ui import fixture_crashes
+
+        self.report.setHtml(fixture_crashes.verify_html(getattr(self, "_fixture", None)) + report_html(self.result))
         self.export_button.setEnabled(True)
         show(self.job, self.result)
 
