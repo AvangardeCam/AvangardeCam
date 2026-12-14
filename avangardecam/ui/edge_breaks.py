@@ -55,7 +55,7 @@ def verify_html(breaks):
             "<li><span style='background-color:{}'><b>&nbsp;{}&nbsp;</b></span>: {} {}, {}{}</li>".format(
                 _YELLOW_HTML, html.escape(b.edge), tr("at"), _point(b.middle), _cut(b),
                 "" if b.status == model.SHARP else ", " + tr("broken over {:.0%} of it, {:.2f} mm ({})").format(
-                    b.broken, b.depth_mm, html.escape(b.operation)),
+                    b.broken, b.size_mm, html.escape(b.operation)),
             )
             for b in sharp
         )  # fmt: skip
@@ -73,7 +73,7 @@ def verify_html(breaks):
     if broken:
         rows = "".join(
             "<li><b>{}</b>: {} ({}, {})</li>".format(
-                html.escape(b.edge), tr("{:.2f} mm").format(b.depth_mm), html.escape(b.operation),
+                html.escape(b.edge), tr("{:.2f} mm").format(b.size_mm), html.escape(b.operation),
                 tr("{:.1f} mm long").format(b.length_mm),
             )
             for b in broken
@@ -83,10 +83,9 @@ def verify_html(breaks):
         parts.append("<p><b>{}</b></p>".format(tr("No edge broken by the program.")))
     parts.append(
         "<p style='color:gray'>{}</p>".format(
-            tr("Taken off an edge: from the sharp edge to the cut; a 0.2 x 45° chamfer on a square edge is 0.14 mm, "
-               "R0.2 0.08 mm. From {:g} mm the edge counts as broken; up to {:g} mm the break is not too deep.").format(
-                model.MIN_BREAK_MM, model.MAX_BREAK_MM
-            )
+            tr("Breaks as a 45° chamfer: 0.2 x 45° is 0.20 mm, a corner rounded R0.2 takes as much as 0.12 mm. "
+               "From {:g} mm the edge counts as broken; up to {:g} mm the break is not too deep, "
+               "a greater one is mostly drawn on the model.").format(model.MIN_BREAK_MM, model.MAX_BREAK_MM)
         )
     )  # fmt: skip
     return "".join(parts)

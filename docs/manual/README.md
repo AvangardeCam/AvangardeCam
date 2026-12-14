@@ -370,7 +370,7 @@ The Setup 2 simulation starts from what Setup 1 left:
 | Button | What it does |
 | --- | --- |
 | **Simulate** | The program played as on the machine (section 6). |
-| **Verify** | The active setup's program cut out of its stock: too deep into the part in red, material left in blue, and rapid moves into material. Also the deburring: the part's sharp edges the program breaks (a deburring tool, a chamfer, a contour rounded R0.2 at a corner) in green, those it cuts and leaves sharp, to deburr by hand, in yellow, on the model and in the report. A break of up to 0.5 mm is not too deep. |
+| **Verify** | The active setup's program cut out of its stock: too deep into the part in red, material left in blue, and rapid moves into material. Also the deburring: the part's sharp edges the program breaks (a deburring tool, a chamfer, a contour rounded R0.2 at a corner) in green, those it cuts and leaves sharp, to deburr by hand, in yellow, on the model and in the report. A break of up to 0.35 x 45° is not too deep; a greater one is mostly drawn on the model. |
 | **Cycle time** | Time of each operation and setup in a table, from the machine's dynamics. |
 | **FreeCAD sim** | FreeCAD's own simulator: the active setup's operations machining its stock. |
 | **Export NC** | Heidenhain plain language (`.H`), every setup on its own preset. The machine is chosen as the file type of the export window. |

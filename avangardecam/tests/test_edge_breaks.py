@@ -55,12 +55,18 @@ class TestEdgeBreaksModel(unittest.TestCase):
     def test_chamfer(self):
         [found] = edge_breaks.check([TOP_BACK], ["Deburr"], [chamfered()])
         self.assertEqual(found.status, edge_breaks.BROKEN)
-        self.assertAlmostEqual(found.depth_mm, 0.2 / math.sqrt(2.0), places=3)
+        self.assertAlmostEqual(found.size_mm, 0.2, places=3)
+        self.assertAlmostEqual(found.deepest_mm, 0.2 / math.sqrt(2.0), places=3)
         self.assertEqual(found.operation, "Deburr")
         self.assertAlmostEqual(found.length_mm, 50.0)
 
     def test_too_deep(self):
-        self.assertEqual(edge_breaks.check([TOP_BACK], ["Deburr"], [chamfered(1.0)]), [], "0.7 mm off the edge: too deep")
+        """Up to 0.35 x 45 degrees a break (technologist: a greater one is mostly on the model)."""
+        [found] = edge_breaks.check([TOP_BACK], ["Deburr"], [chamfered(0.35)])
+        self.assertEqual(found.status, edge_breaks.BROKEN)
+        self.assertAlmostEqual(found.size_mm, 0.35, places=3)
+        self.assertEqual(edge_breaks.check([TOP_BACK], ["Deburr"], [chamfered(0.4)]), [], "0.4 x 45: too deep")
+        self.assertEqual(edge_breaks.check([TOP_BACK], ["Deburr"], [chamfered(1.0)]), [])
 
     def test_too_small_a_chamfer(self):
         [found] = edge_breaks.check([TOP_BACK], ["Deburr"], [chamfered(0.02)])
@@ -82,7 +88,8 @@ class TestEdgeBreaksModel(unittest.TestCase):
         back is cut and left sharp."""
         found = {b.edge: b for b in edge_breaks.check([TOP_BACK, BACK_RIGHT], ["Contour"], [contour(0.2)])}
         self.assertEqual(found["Edge back right"].status, edge_breaks.BROKEN)
-        self.assertAlmostEqual(found["Edge back right"].depth_mm, 0.2 * (math.sqrt(2.0) - 1.0), places=3)
+        self.assertAlmostEqual(found["Edge back right"].deepest_mm, 0.2 * (math.sqrt(2.0) - 1.0), places=3)
+        self.assertAlmostEqual(found["Edge back right"].size_mm, 0.2 * (2.0 - math.sqrt(2.0)), delta=0.002)  # the arc as chords
         self.assertEqual(found["Edge top back"].status, edge_breaks.SHARP)
 
     def test_sharp_corner(self):
@@ -105,13 +112,18 @@ class TestEdgeBreaksModel(unittest.TestCase):
         self.assertEqual(found["Edge back right"].later, "")
 
     def test_not_gouges(self):
-        points = np.array([(10.0, 19.9, 0.0), (10.0, 10.0, 0.0), (10.0, 19.0, 0.0)])
-        gouges = model_verify.stock_verify.Gouges(points, np.array([0.07, 0.07, 0.6]), 0.01, np.zeros(3, int))
+        points = np.array([(10.0, 19.9, 0.0), (10.0, 10.0, 0.0), (10.0, 19.9, -0.05), (10.0, 19.0, 0.0)])
+        gouges = model_verify.stock_verify.Gouges(points, np.array([0.07, 0.07, 0.2, 0.6]), 0.01, np.zeros(4, int))
         breaks = edge_breaks.check([TOP_BACK], ["Deburr"], [chamfered()])
         kept = edge_breaks.not_gouges(gouges, breaks)
-        self.assertEqual(kept.too_deep().tolist(), [False, True, True], "beside the edge, far from it, too deep for a break")
+        self.assertEqual(kept.too_deep().tolist(), [False, True, True, True],
+                         "beside the edge; far from it; deeper than the chamfer cut the edge; too deep for a break")  # fmt: skip
+        # at the corner of a chamfered edge and one rounded R0.2: as deep as the chamfer
+        both = edge_breaks.check([TOP_BACK, BACK_RIGHT], ["Deburr", "Contour"], [chamfered(), contour(0.2)])
+        corner = model_verify.stock_verify.Gouges(np.array([(49.95, 19.95, -0.05)]), np.array([0.14]), 0.01, np.zeros(1, int))
+        self.assertFalse(edge_breaks.not_gouges(corner, both).too_deep().any())
         sharp = edge_breaks.check([TOP_BACK], ["Contour"], [contour(0.0)])
-        self.assertEqual(edge_breaks.not_gouges(gouges, sharp).too_deep().tolist(), [True, True, True])
+        self.assertEqual(edge_breaks.not_gouges(gouges, sharp).too_deep().tolist(), [True, True, True, True])
 
     def test_verify(self):
         """Verify with the edges: the chamfer is no longer too deep."""

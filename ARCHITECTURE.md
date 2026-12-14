@@ -181,12 +181,13 @@ from programming the paths: see [docs/machine-plan-pl.md](docs/machine-plan-pl.m
 - `model/crashes.py`: rapid moves into material, holder and neck collisions.
 - `model/engine/ui edge_breaks.py`: deburring in Verify. The part's convex sharp edges (two faces
   of a solid, normals 30° or more apart) are checked with Verify's exact depths at points 0.5 mm
-  along them: broken where a tool went 0.03 mm or more into the edge (a 0.2 x 45° chamfer: 0.14,
-  a contour rounded R0.2 at a corner: 0.08), sharp where a tool cut a face of it (0.05 mm outside
+  along them, a break measured as the 45° chamfer that takes as much off the edge (0.2 x 45°: 0.20,
+  a contour rounded R0.2 at a corner: 0.12): broken from 0.04 mm, sharp where a tool cut a face of it (0.05 mm outside
   the face swept) without breaking it, not reported where no tool came. A sharp edge that a later
-  setup breaks is reported as such (the same edge by its name). Points too deep within 0.5 mm of a
-  broken edge, by no more than that, are its break, not too deep; an edge cut deeper than 0.5 mm
-  anywhere is left to the check for too deep. The report lists the sharp edges (deburr by hand)
+  setup breaks is reported as such (the same edge by its name). Points too deep within 0.35 mm of a
+  broken edge, no deeper than it was cut, are its break, not too deep; an edge broken more than
+  0.35 mm anywhere is left to the check for too deep (a greater chamfer is mostly drawn on the model).
+  The depths are exact, not of the stock's grid: Rough finds the same as Fine. The report lists the sharp edges (deburr by hand)
   and the broken ones; the stock left shows them green, and yellow those to deburr by hand
   (the report marks these yellow too).
 - `model/cycle_time.py`: cycle time from the machine's dynamics.
