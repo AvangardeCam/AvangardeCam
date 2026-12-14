@@ -105,7 +105,8 @@ obrót 90°/180°).
    **Prosta wersja zrobiona (14.12.2026, user: „prymitywnie”):** ptaszek „Move the part with the vise”
    w Edit vise. Przesunięcie X/Y wpisane dla imadła przesuwa po stole to jedno imadło razem z detalem
    (user: „przesuwa się to jedno konkretne imadło”). Pozostałe imadła zostają na stole; przesuwają się
-   stół i preset (`Fixture.moved`). Każde imadło to osobny obiekt (do 8): Copy vise / Delete vise w
+   stół i preset (`Fixture.moved`). Ptaszek startuje odznaczony przy każdym otwarciu okna (zapamiętany wyglądał
+   jak imadło, którego nie da się przesunąć). Miękkie szczęki: wycięcie zostaje przy detalu, gdy imadło jedzie samo. Każde imadło to osobny obiekt (do 8): Copy vise / Delete vise w
    liście, pozostałe zostają na miejscu, więc da się ustawić np. 4 imadła w kwadrat albo 6. Stół stoi
    pod wyposażeniem w pierwotnym układzie, więc samo przesunięcie imadła przesuwa je po stole. Dalej:
    kilka detali i kilka imadeł naraz, inne wyposażenie (opór stały, płyta, kostka), 5 osi (wyposażenie

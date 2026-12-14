@@ -156,6 +156,31 @@ class TestSoftJaws(unittest.TestCase):
             fixtures.Fixture((replace(fixtures.nc_vise(), soft=soft_jaws.SoftJaws(height_mm=-1.0)),)).validate()
 
 
+    def test_cut_stays_at_the_part_when_the_vise_moves(self):
+        """A vise moved along the jaws holds the part elsewhere in them: the
+        cut stays where the part is, the jaws go (user 2026-12-14)."""
+        points, triangles = bar_turned()
+        stock = bounds_of(points)
+        soft = soft_jaws.SoftJaws(thickness_mm=25.0, height_mm=30.0, gap_mm=2.0, held_mm=8.0)
+        fixture = fixtures.Fixture((replace(fixtures.nc_vise(), soft=soft),))
+        bands = soft_jaws.mesh_bands(points, triangles, True, stock.z_min, stock.z_min + 8.5)
+
+        def cut(fixture):
+            found = fixtures.blocks(fixture, stock, bands)
+            jaw = next(b.bounds for b in found if b.jaw == fixtures.FIXED and b.part == "jaw")
+            pocket = [b.bounds for b in found if b.jaw == fixtures.FIXED and b.part == "soft jaw" and b.bounds.y_min > 1.5]
+            return jaw, min(p.x_min for p in pocket), max(p.x_max for p in pocket)
+
+        jaw, x0, x1 = cut(fixture)
+        self.assertAlmostEqual(x0, 0.0)
+        self.assertAlmostEqual(x1, 80.0)
+        moved = fixture.with_vise(0, replace(fixture.vises[0], shift_x_mm=20.0))
+        moved_jaw, m0, m1 = cut(moved)
+        self.assertAlmostEqual(moved_jaw.x_min, jaw.x_min + 20.0)
+        self.assertAlmostEqual(m0, 0.0)
+        self.assertAlmostEqual(m1, 80.0)
+
+
 @unittest.skipIf(FreeCAD is None, "needs FreeCAD (run inside FreeCADCmd)")
 class TestSoftJawsEngine(unittest.TestCase):
     """A bar 60 x 30 x 20 with a 45° chamfer 10 mm on its top back edge,

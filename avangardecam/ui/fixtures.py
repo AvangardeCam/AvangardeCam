@@ -505,7 +505,6 @@ class FixtureDialog(_Dialog):
         return model.resized(self.old, made, cam.stock_bounds(self.job))  # vises moved stay where they are
 
 
-_LAST_WITH_PART = "LastMoveWithVise"  # the tick as the user left it, for the next Edit vise
 
 
 class ViseDialog(_Dialog):
@@ -534,9 +533,7 @@ class ViseDialog(_Dialog):
         self.with_part = QtWidgets.QCheckBox(tr("Move the part with the vise"))
         self.with_part.setObjectName("AvangardeCamMoveWithVise")
         self.with_part.setToolTip(tr("The part (with all the vises, they hold the same part) goes as far along X and Y on the machine's table; the stock stays where the vise holds it. Changes the preset and the table under it"))  # fmt: skip
-        from avangardecam import params
-
-        self.with_part.setChecked(params().GetBool(_LAST_WITH_PART, False))
+        self.with_part.setChecked(False)  # each time: a tick left on looked like a vise that would not move
         self.with_part.toggled.connect(self._with_part_toggled)
         form.addRow("", self.with_part)
         self._syncing = False
@@ -567,9 +564,6 @@ class ViseDialog(_Dialog):
     def _with_part_toggled(self, on):
         """With the part: no Z (the vise stands on the table) and no
         overhang (the part keeps its place in the vise)."""
-        from avangardecam import params
-
-        params().SetBool(_LAST_WITH_PART, bool(on))
         if on:
             self.shift[2].setProperty("rawValue", self.vise.shift_z_mm)
             self._show_out()
