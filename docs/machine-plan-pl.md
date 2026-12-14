@@ -78,7 +78,7 @@ obrót 90°/180°).
 
 ## Etapy
 
-1. **Maszyna i stół:** punkt odniesienia, stół jako bryła, maszyna wybierana razem z postprocesorem
+1. **Maszyna i stół:** zero maszyny (REF) jako punkt odniesienia, stół (z rowkami) jako bryła w jego osiach, maszyna wybierana razem z postprocesorem
    (`post/machines.py` zna już Bridgeporta V1000 i Soraluce T35).
 2. **Wyposażenie na stole:** imadło (obecne bryły: łoże, prowadnice, korpusy, szczęki 125 × 40,
    komplet 24 listew) postawione na stole z pozycją i obrotem, również na boku. Jedno lub dwa imadła.
@@ -90,13 +90,35 @@ obrót 90°/180°).
    kilka detali i kilka imadeł naraz, inne wyposażenie (opór stały, płyta, kostka), 5 osi (wyposażenie
    na stole obrotowym obraca się z jego osiami: najpierw musi działać łańcuch 3-osiowy).
 
-## Otwarte pytania
+## Decyzje i otwarte pytania
 
-- Gdzie jest punkt odniesienia maszyny: środek stołu na jego powierzchni czy zero maszyny?
-- Wymiary stołu Bridgeporta V1000 (powierzchnia, rowki), żeby stół był prawdziwy.
-- Czy preset ma być tylko wyliczany, czy też wpisywany (gdy operator zna położenie imadła na stole)?
-- Co z obecnym zapisem imadła w setupie (`AvangardeFixture`): przenieść do nowego układu, czy
-  traktować jak wersję próbną?
+**Punkt odniesienia: zero maszyny (REF)** (user 14.12.2026, „mniej punktów zerowych”). Na pionowym
+centrum, takim jak Bridgeport V1000, X i Y przesuwa stół, a Z wrzeciennik. Zero maszyny jest więc
+położeniem osi, a nie punktem na stole. Imadło przykręcone do stołu jedzie razem ze stołem. Wynika z
+tego jedna stała dana maszyny: **gdzie jest środek powierzchni stołu, gdy osie stoją w REF**. To nie
+jest kolejny punkt zerowy użytkownika, tylko dana z opisu maszyny wpisywana raz. Korzyści:
+
+- wyliczony preset to te same liczby co w tabeli presetów TNC (współrzędne REF), więc da się je porównać z maszyną;
+- zakresy przesuwów i kolizje liczy się w tych samych osiach.
+
+W oknach wyposażenie można stawiać względem środka stołu albo rowka, bo to wygodniejsze niż duże
+liczby od REF. Zapisywane jest jednak w osiach maszyny.
+
+**Dane Bridgeporta V1000** (karta katalogowa 2024, do potwierdzenia na egzemplarzu):
+
+- stół 1200 × 600 mm, rowki T 18 × 5 × 100 (szerokość 18, 5 rowków co 100 mm);
+- przesuwy X/Y/Z 1020 × 610 × 610 mm, wrzeciono–stół 100–710 mm.
+
+Brakuje (user uzupełni z internetu albo z maszyny):
+
+- położenie środka stołu w REF (X, Y) i wysokość stołu względem REF Z (z wrzeciono–stół 710 mm przy Z w REF);
+- położenie rowków względem środka stołu (środkowy rowek w osi stołu?).
+
+**Imadła zapisane obecną wersją** przechodzą do nowego układu (user). Obecne commity nie były wydane,
+więc w praktyce dotyczy to tylko plików testowych.
+
+**Otwarte:** czy preset ma być tylko wyliczany, czy też wpisywany (gdy operator zna położenie imadła
+na stole albo zmierzył preset na maszynie)?
 
 ## Co zostaje z obecnego kodu
 
