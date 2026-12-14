@@ -189,6 +189,23 @@ class TestFixturesModel(unittest.TestCase):
         self.assertEqual(shown, two)
         self.assertNotIn("hidden", fixtures.to_text(two))  # files without it as before
 
+    def test_part_moved_with_the_vise(self):
+        """Edit vise > Move the part with the vise: the vises keep where they
+        hold the part (the same boxes), the part with them goes on the table
+        (Fixture.moved, added up, saved); the vise's size and Z its own."""
+        two = fixtures.vises(2)
+        vise = replace(two.vises[1], shift_x_mm=20.0, shift_y_mm=-5.0, shift_z_mm=-1.0, jaw_height_mm=50.0)
+        moved = two.with_part_moved(1, vise)
+        self.assertEqual(moved.moved, (20.0, -5.0))
+        self.assertEqual(moved.vises[0], two.vises[0])
+        self.assertEqual(moved.vises[1], replace(vise, shift_x_mm=0.0, shift_y_mm=0.0))
+        again = moved.with_part_moved(0, replace(moved.vises[0], shift_x_mm=5.0))
+        self.assertEqual(again.moved, (25.0, -5.0))
+        self.assertEqual(fixtures.from_text(fixtures.to_text(again)), again)
+        self.assertNotIn("moved", fixtures.to_text(two))
+        with self.assertRaises(fixtures.FixtureError):
+            replace(two, moved_x_mm=fixtures.MAX_SHIFT_MM + 1.0).validate()
+
     def test_vise_titles(self):
         """The project list names a vise by its kind, numbered with two."""
         nc = fixtures.Fixture((fixtures.nc_vise(),))

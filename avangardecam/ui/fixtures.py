@@ -55,7 +55,9 @@ MANUAL = (
     "hides it in 3D or shows it again; only the view: Verify and Play still check it. A right click on Fixtures: Edit fixture... (one vise or two, the parallels of all, the machine's table), Turn "
     "off / Turn on, Delete. On a vise: Edit "
     "vise... moves it along the setup's X, Y and Z, or sets how far the stock sticks out past the jaws on either "
-    "side (the vise moved to give it), and changes its size. On a jaw: Edit jaw... moves that jaw alone "
+    "side (the vise moved to give it), and changes its size. With Move the part with the vise ticked, the "
+    "part (with all the vises: they hold the same part) goes as far along X and Y on the machine's table instead: the "
+    "table and the preset follow. On a jaw: Edit jaw... moves that jaw alone "
     "(its body and parallel go with it) and changes its parallel.\n\nWhile the fixture is on, Verify and Play "
     "check the tool against it, and against the machine's table when that is on too: every move, rapid or "
     "cutting, with the tool as the simulation has it, up to its length (its holder is not checked). Play finds "
@@ -367,7 +369,11 @@ class FixtureDialog(_Dialog):
             found.append(model.Vise(_value(self.width_box), _value(self.height_box), old.jaw_thickness_mm, old.body_thickness_mm, *old.shift, jaws=jaws, kind=kind))  # fmt: skip
         on = self.old.on if self.old is not None else True
         hidden = self.old.hidden if self.old is not None else ()
-        return model.Fixture(tuple(found), self.along.currentData(), on, self.table.isChecked(), hidden)
+        moved = self.old.moved if self.old is not None else (0.0, 0.0)
+        return model.Fixture(tuple(found), self.along.currentData(), on, self.table.isChecked(), hidden, *moved)
+
+
+_LAST_WITH_PART = "LastMoveWithVise"  # the tick as the user left it, for the next Edit vise
 
 
 class ViseDialog(_Dialog):
@@ -393,6 +399,14 @@ class ViseDialog(_Dialog):
             form.addRow(tr("Stock out at {}").format(axis + sign) + ":", field)
             self.out.append(field)
         self._along_field = self.shift[0 if fixture.along == model.ALONG_Y else 1]
+        self.with_part = QtWidgets.QCheckBox(tr("Move the part with the vise"))
+        self.with_part.setObjectName("AvangardeCamMoveWithVise")
+        self.with_part.setToolTip(tr("The part (with all the vises, they hold the same part) goes as far along X and Y on the machine's table; the stock stays where the vise holds it. Changes the preset and the table under it"))  # fmt: skip
+        from avangardecam import params
+
+        self.with_part.setChecked(params().GetBool(_LAST_WITH_PART, False))
+        self.with_part.toggled.connect(self._with_part_toggled)
+        form.addRow("", self.with_part)
         self._syncing = False
         self.width_box = _length(vise.jaw_width_mm, 0.0, model.MAX_MM, "AvangardeCamViseJawWidth")
         self.height_box = _length(vise.jaw_height_mm, 0.0, model.MAX_MM, "AvangardeCamViseJawHeight")
@@ -413,8 +427,28 @@ class ViseDialog(_Dialog):
             field.valueChanged.connect(lambda *_args: self._show_out())
         for side, field in zip((-1, 1), self.out):
             field.valueChanged.connect(lambda *_args, side=side, field=field: self._out_typed(side, field))
+        self._with_part_toggled(self.with_part.isChecked())
         self.setMinimumWidth(420)
         window_fit.fit_contents(self)
+
+    def _with_part_toggled(self, on):
+        """With the part: no Z (the vise stands on the table) and no
+        overhang (the part keeps its place in the vise)."""
+        from avangardecam import params
+
+        params().SetBool(_LAST_WITH_PART, bool(on))
+        if on:
+            self.shift[2].setProperty("rawValue", self.vise.shift_z_mm)
+            self._show_out()
+        for field in [self.shift[2]] + self.out:
+            field.setEnabled(not on)
+
+    def made_fixture(self):
+        """The fixture with the vise as typed (the part moved with it when ticked)."""
+        vise = self.made()
+        if self.with_part.isChecked():
+            return self.fixture.with_part_moved(self.index, vise)
+        return self.fixture.with_vise(self.index, vise)
 
     def made(self):
         x, y, z = (_value(f) for f in self.shift)
@@ -430,7 +464,7 @@ class ViseDialog(_Dialog):
         if self.job.Stock is None:
             return None
         try:
-            return self.fixture.with_vise(self.index, self.made()), cam.stock_bounds(self.job)
+            return self.made_fixture(), cam.stock_bounds(self.job)  # with the part: the overhang kept
         except Exception:
             return None
 
@@ -540,8 +574,9 @@ def ask(job, fixture=None):
     return True
 
 
-def edit_vise(job, index, vise=None):
-    """A right click on a vise > Edit vise... (a vise given: no window, for tests)."""
+def edit_vise(job, index, vise=None, with_part=False):
+    """A right click on a vise > Edit vise... (a vise given: no window, for
+    tests; with_part: the part moved with it as with the tick)."""
     fixture = engine.fixture_of(job)
     if fixture is None or index >= len(fixture.vises):
         return False
@@ -549,8 +584,10 @@ def edit_vise(job, index, vise=None):
         dialog = ViseDialog(job, fixture, index)
         if not dialog.exec():
             return False
-        vise = dialog.made()
-    if not _change(job, tr("Edit vise"), lambda: engine.set_vise(job, index, vise)):
+        changed = dialog.made_fixture()
+    else:
+        changed = fixture.with_part_moved(index, vise) if with_part else fixture.with_vise(index, vise)
+    if not _change(job, tr("Edit vise"), lambda: engine.set_fixture(job, changed)):
         return False
     _select(VISE, vise_key(job, index))
     return True
@@ -754,6 +791,8 @@ def view(job, vise, jaw):
         result.add_row(tr("Vises"), ", ".join(tr(model.kind_name(v.kind)) for v in fixture.vises))
         result.add_row(tr("Checked"), tr("in Verify and Play") if fixture.on else tr("no: turned off"))
         result.add_row(tr("Machine table"), tr("drawn and checked") if fixture.table else tr("not shown"))
+        if any(fixture.moved):
+            result.add_row(tr("Moved on the table"), "X {}   Y {}".format(*(details.mm(v) for v in fixture.moved)))
         result.add_row(tr("Jaws"), tr("across Y") if fixture.along == model.ALONG_Y else tr("across X"))
         for v in range(len(fixture.vises)):
             for j in (model.FIXED, model.MOVING):

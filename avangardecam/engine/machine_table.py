@@ -11,8 +11,13 @@ from avangardecam.model import machine_table as model
 
 def top(job):
     """Where the middle of the table's top is in the Job's coordinates, or
-    None (no fixture)."""
-    return model.under(fixtures.blocks(job))
+    None (no fixture): under the fixture, less how far the part with the
+    vises was moved on the table (Fixture.moved)."""
+    at = model.under(fixtures.blocks(job))
+    if at is None:
+        return None
+    mx, my = fixtures.fixture_of(job).moved
+    return (at[0] - mx, at[1] - my, at[2])
 
 
 def blocks(job, machine):

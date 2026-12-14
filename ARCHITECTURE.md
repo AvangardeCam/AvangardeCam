@@ -151,7 +151,10 @@ list shows Fixtures > each vise by its kind (closed: Fixed jaw, Moving jaw insid
 under the setup, and a right click edits the fixture, one vise (moved, its size) or one jaw (moved
 with its body and parallel, its parallel). An eye in the list's second column hides a part, a vise,
 a jaw, the table or all of it in 3D (`Fixture.hidden`, saved with it, one undo step); it is still
-checked. Entries the user opened or closed stay so when the list is made anew.
+checked. Entries the user opened or closed stay so when the list is made anew. Edit vise > Move the part
+with the vise turns the vise's X/Y move into a move of the part with all the vises on the machine's
+table (`Fixture.moved`, `with_part_moved`): the vises keep holding the part where they did, the table
+(`engine.machine_table.top`) and the preset move the other way.
 The fixture can be turned off (kept, neither drawn nor checked) and the machine's table turned on
 under it (off at first). While the fixture is on, Verify and Play check the tool against its boxes
 and the table's (`model/engine/ui fixture_crashes.py`): every move, rapid or cutting, with the

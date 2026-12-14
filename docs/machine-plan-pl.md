@@ -96,7 +96,11 @@ obrót 90°/180°).
    wyłączyć (Turn off), a stół włączyć w oknie Fixture (domyślnie wyłączony). Przy włączonym Fixture
    Verify i Play sprawdzają narzędzie (model narzędzia z symulacji do pełnej długości, bez oprawki; Play w trakcie odtwarzania) z bryłami imadeł i
    stołu, na razie w osiach setupu (`fixture_crashes.py`). Tylko narzędzie wzdłuż Z.
-5. **Później:** przesuwanie imadła razem z detalem (ptaszek „move with stock”, schowany do tego czasu),
+5. **Później:** przesuwanie imadła razem z detalem.
+   **Prosta wersja zrobiona (14.12.2026, user: „prymitywnie”):** ptaszek „Move the part with the vise”
+   w Edit vise. Przesunięcie X/Y wpisane dla imadła przesuwa po stole detal razem ze wszystkimi imadłami
+   (trzymają ten sam detal). Imadła trzymają detal tam, gdzie trzymały; przesuwają się stół i preset
+   (`Fixture.moved`). Dalej:
    kilka detali i kilka imadeł naraz, inne wyposażenie (opór stały, płyta, kostka), 5 osi (wyposażenie
    na stole obrotowym obraca się z jego osiami: najpierw musi działać łańcuch 3-osiowy).
 

@@ -104,6 +104,17 @@ class TestMachineTableEngine(unittest.TestCase):
         x, y, z = engine.preset(self.job, MACHINE)
         self.assertAlmostEqual(z, -211.046 - bed.z_min)
         self.assertAlmostEqual(x, 504.5 - (bed.x_min + bed.x_max) / 2.0)
+        # the part with the vise moved X +30, Y -10 on the table: the table and the preset follow
+        fixture = engine_fixtures.fixture_of(self.job)
+        moved = fixture.with_part_moved(0, replace(fixture.vises[0], shift_x_mm=30.0, shift_y_mm=-10.0))
+        engine_fixtures.set_fixture(self.job, moved)
+        bx, by, bz = engine.preset(self.job, MACHINE)
+        self.assertAlmostEqual(bx, x + 30.0)
+        self.assertAlmostEqual(by, y - 10.0)
+        self.assertAlmostEqual(bz, z)
+        again = engine.blocks(self.job, MACHINE)
+        self.assertAlmostEqual(again[0].bounds.x_min, found[0].bounds.x_min - 30.0)
+        self.assertAlmostEqual(again[0].bounds.y_min, found[0].bounds.y_min + 10.0)
         engine_fixtures.set_fixture(self.job, replace(fixtures.vises(1), table=True, on=False))
         self.assertEqual(engine.blocks(self.job, MACHINE), [], "the fixture turned off: no table either")
 

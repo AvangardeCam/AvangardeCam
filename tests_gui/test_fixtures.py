@@ -10,7 +10,9 @@
 # click on the vise: Edit vise...: the stock 9 out at X- typed moves it X +50.5. On the fixture: Edit
 # fixture... to two NC vises (12 boxes, Vise 1 and Vise 2 listed); Delete takes
 # it away, undo brings it back. Turn off / on. The eye beside a jaw, the
-# table and the whole fixture hides them in 3D, the checks keep them.
+# table and the whole fixture hides them in 3D, the checks keep them. Edit
+# vise with Move the part with the vise: the part and the vises go X +10,
+# Y -4 on the table, the table under them the other way.
 #
 # Run like test_project.py (see README.md), with demo_bridge.step
 # (40 x 20 x 12).
@@ -402,6 +404,54 @@ def step10():
     app_process()
     panel().refresh()
     check(drawn() == 12 and table_drawn() == 7, "undo: all of it drawn again")
+    later(300, step11)
+
+
+@safe
+def step11():
+    global BEFORE
+    from avangardecam.engine import machine_table
+
+    BEFORE = (engine().fixture_of(job()), machine_table.top(job()))
+    menu = right_click(item("vise", job().Name + ":1"))
+    action = menu_action(menu, "AvangardeCamEditVise")
+    menu.close()
+    modal(move_with_part, name="AvangardeCamViseDialog")
+    action.trigger()
+    later(800, step12)
+
+
+def move_with_part(d):
+    tick = d.findChild(QtWidgets.QCheckBox, "AvangardeCamMoveWithVise")
+    check(tick is not None and not tick.isChecked(), "Edit vise: Move the part with the vise, not ticked at first")
+    tick.setChecked(True)
+    check(not d.shift[2].isEnabled() and not d.out[0].isEnabled(), "ticked: no Z and no overhang to type")
+    outs = [f.property("rawValue") for f in d.out]
+    d.shift[0].setProperty("rawValue", d.shift[0].property("rawValue") + 10.0)
+    d.shift[1].setProperty("rawValue", d.shift[1].property("rawValue") - 4.0)
+    check([f.property("rawValue") for f in d.out] == outs, "ticked: the overhang stays as X is typed")
+    shot("fixtures_09_move_with_part")
+    ok_button(d).click()
+
+
+@safe
+def step12():
+    from avangardecam.engine import machine_table
+
+    old, top = BEFORE
+    fixture = engine().fixture_of(job())
+    check(fixture.moved == (10.0, -4.0), "the part with the vises moved on the table: {}".format(fixture.moved))
+    check(fixture.vises == old.vises and drawn() == 12, "the vises hold the part where they did")
+    now = machine_table.top(job())
+    check(abs(now[0] - (top[0] - 10.0)) < 1e-6 and abs(now[1] - (top[1] + 4.0)) < 1e-6, "the table under it moved the other way")
+    check(table_drawn() == 7 and rows().get("Moved on the table") is None, "the table drawn")
+    found = item("fixture", job().Name)
+    panel().tree.setCurrentItem(found)
+    app_process()
+    check(rows().get("Moved on the table") == "X 10.00 mm   Y -4.00 mm", "the fixture's details: {}".format(rows().get("Moved on the table")))
+    FreeCAD.ActiveDocument.undo()
+    app_process()
+    check(engine().fixture_of(job()) == old, "undo: back in one step")
     finish()
 
 

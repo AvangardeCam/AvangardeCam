@@ -163,8 +163,11 @@ class Fixture:
     on: bool = True  # off: kept, but neither drawn nor checked against
     table: bool = False  # the machine's table drawn under it and checked against
     hidden: tuple = ()  # parts not drawn, still checked (view_key: ALL, TABLE, "<vise>", "<vise>:<jaw>")
+    moved_x_mm: float = 0.0  # the part with the vises moved on the machine's table, the setup's X
+    moved_y_mm: float = 0.0  # and Y (Edit vise > Move the part with the vise)
 
     def validate(self):
+        _check_shift(self.moved + (0.0,))
         if len(self.vises) not in (1, 2):
             raise FixtureError("A fixture has one vise or two.")
         if self.along not in (ALONG_X, ALONG_Y):
@@ -179,6 +182,20 @@ class Fixture:
 
     def with_jaw(self, vise, index, jaw):
         return self.with_vise(vise, self.vises[vise].with_jaw(index, jaw))
+
+    @property
+    def moved(self):
+        return (self.moved_x_mm, self.moved_y_mm)
+
+    def with_part_moved(self, index, vise):
+        """The fixture with a vise changed as typed in Edit vise, but its move
+        along X and Y taken by the part: the part with all the vises goes
+        that far on the machine's table (two vises hold one part), the vises
+        stay where they hold it. Z is the vise's own (it stands on the table)."""
+        old = self.vises[index]
+        dx, dy = vise.shift_x_mm - old.shift_x_mm, vise.shift_y_mm - old.shift_y_mm
+        kept = replace(vise, shift_x_mm=old.shift_x_mm, shift_y_mm=old.shift_y_mm)
+        return replace(self.with_vise(index, kept), moved_x_mm=self.moved_x_mm + dx, moved_y_mm=self.moved_y_mm + dy)
 
     def with_hidden(self, key, hide):
         """The fixture with a part hidden in 3D or shown again (only the view)."""
@@ -256,6 +273,8 @@ def to_text(fixture):
     data = {"kind": KIND, "along": fixture.along, "vises": [asdict(v) for v in fixture.vises], "on": fixture.on, "table": fixture.table}
     if fixture.hidden:
         data["hidden"] = list(fixture.hidden)
+    if any(fixture.moved):
+        data["moved"] = list(fixture.moved)
     return json.dumps(data, sort_keys=True)
 
 
@@ -279,7 +298,8 @@ def from_text(text):
             jaws = tuple(_jaw(j) for j in item.pop("jaws"))
             found.append(Vise(jaws=jaws, **item))
         hidden = tuple(str(k) for k in data.get("hidden", ()))
-        return Fixture(tuple(found), data.get("along", ALONG_Y), bool(data.get("on", True)), bool(data.get("table", False)), hidden)
+        mx, my = (float(v) for v in data.get("moved", (0.0, 0.0)))
+        return Fixture(tuple(found), data.get("along", ALONG_Y), bool(data.get("on", True)), bool(data.get("table", False)), hidden, mx, my)  # fmt: skip
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
