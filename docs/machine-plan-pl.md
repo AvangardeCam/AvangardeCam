@@ -1,0 +1,107 @@
+# Moduł maszyny: stół, wyposażenie, detal (plan, 2026-12-14)
+
+Plan uzgodniony z użytkownikiem. Kodu jeszcze nie ma. Obecne `fixtures.py` (Others > Fixture) to
+pierwszy, czysto wizualny krok: imadło ułożone wokół stocka setupu. Ten dokument opisuje, dokąd
+zmierzamy i dlaczego.
+
+## Zasada
+
+Wyposażenie (imadła, listwy, później opory, płyty, kostki) to **wymienna część maszyny**, a nie część
+programu. Maszyna jest osobnym modułem i nie miesza się z liczeniem ścieżek:
+
+- **Programowanie** zostaje takie jak dziś: ścieżki i program liczą się od zera na detalu, tak jak
+  operator sonduje detal.
+- **Maszyna** ma jeden punkt odniesienia XYZ. Od niego liczy się położenie stołu, wyposażenia i
+  detalu, a potem kolizje ze stołem i z wyposażeniem.
+- **Łącznikiem** jest preset: miejsce zera detalu w osiach maszyny. Program go nie potrzebuje.
+  Potrzebuje go tylko moduł maszyny, żeby przenieść ścieżkę do swoich osi.
+
+## Łańcuch
+
+```
+maszyna (punkt odniesienia XYZ, osie maszyny)
+  └─ stół (wymiary, rowki)
+       └─ wyposażenie postawione na stole (pozycja + obrót; imadło może stać na boku)
+            └─ detal zamocowany w wyposażeniu (reguły mocowania, patrz niżej)
+                 └─ zero detalu = preset (wyliczony, nie wpisywany)
+                      └─ ścieżki setupu (bez zmian)
+```
+
+Kolizje liczy się w osiach maszyny: ruchy z `model/machine.py` (liczone od zera setupu) przenosi się
+przez preset do osi maszyny i sprawdza z bryłami stołu i wyposażenia. To rozwinięcie
+`model/crashes.py`, który dziś sprawdza szybkie ruchy i chwyt narzędzia względem stocka.
+
+## Gdzie co jest zapisane
+
+| Co | Gdzie | Dlaczego |
+|---|---|---|
+| maszyna i stół | projekt (jeden na dokument) | wszystkie setupy są na tej samej maszynie |
+| wyposażenie na stole i jego położenie | setup | każdy setup to osobne zamocowanie |
+| położenie detalu w wyposażeniu | setup, jako **zamiar** | patrz „Wysunięcie” |
+| preset | wyliczany, nie zapisywany | wynika z łańcucha |
+
+Tak jak dziś, `model/` bez FreeCADa (pudełka, przekształcenia, reguły), `engine/` zapis w dokumencie,
+`ui/` okna i rysowanie.
+
+## Detal w imadle: reguły mocowania
+
+Sprawdzone z użytkownikiem 14.12.2026. Detal w imadle ma mało swobody, a reszta wynika z mechaniki:
+
+- **W poprzek szczęk:** stała szczęka to baza i detal przylega do niej. Luźna szczęka dosuwa się
+  (snap) do przeciwnej ściany. Ani detalu, ani luźnej szczęki nie przesuwa się w poprzek ręcznie.
+- **W pionie:** detal leży na najwyższej listwie. Wysokość zmienia się listwą, nie przesunięciem Z.
+- **Wzdłuż szczęk:** jedyny swobodny ruch („Move” i wysunięcie).
+- **Obrót wokół pionu:** tylko 90° i 180°. Dowolny kąt to **błąd** (detal pod kątem do szczęk). Obrót
+  zmienia położenie detalu względem osi maszyny, więc **zmienia program** (to samo co Rotate 0-Point)
+  i okno musi to powiedzieć. Przesunięcie wzdłuż szczęk programu nie zmienia.
+- **Przewrócenie na inny bok** to nowy setup (Snap-0-Point / Next setup), a nie manipulacja w imadle.
+- **Snap do stocka, nie do modelu:** szczęki łapią materiał, który faktycznie jest w imadle. W drugim
+  setupie jest to materiał zostawiony przez pierwszy. Odlew o nierównej ścianie łapie się na najdalej
+  wystającym punkcie i trzeba o tym uprzedzić.
+- **Detal skośny do szczęk** (stock obrócony o dziwny kąt do osi imadła) jest zgłaszany jako błąd.
+
+Osie imadła są bazą do liczenia przesunięć i wysunięć. Gdyby bazą było zero detalu, każda zmiana
+zera zmieniałaby przesunięcie.
+
+## Wysunięcie
+
+- **Strona + wartość**, a nie jedna liczba ze znakiem: „X− / X+ w osiach imadła, ile mm”. Wartość
+  ujemna oznacza, że koniec detalu jest schowany w szczęce. Jest też opcja „na środku”. Jedna liczba
+  ze znakiem („+ z prawej, − z lewej”) myli się z „szczęka wychodzi poza detal”. Nie mówi też, której
+  strony dotyczy przy długim detalu, a „prawa” zależy od tego, skąd się patrzy.
+- **Zapisane jako zamiar** („X+ wystaje 9 mm”), a przeliczone przesunięcie tylko pokazane. Po zmianie
+  naddatku albo stocka z poprzedniego setupu detal zostaje wysunięty tak, jak chciał użytkownik.
+- Przy dwóch imadłach wysunięcie liczy się od zewnętrznego końca skrajnego imadła.
+
+Okno: Others > **Manipulate detail** (wysunięcie, Move wzdłuż szczęk zsynchronizowany z wysunięciem,
+obrót 90°/180°).
+
+## Etapy
+
+1. **Maszyna i stół:** punkt odniesienia, stół jako bryła, maszyna wybierana razem z postprocesorem
+   (`post/machines.py` zna już Bridgeporta V1000 i Soraluce T35).
+2. **Wyposażenie na stole:** imadło (obecne bryły: łoże, prowadnice, korpusy, szczęki 125 × 40,
+   komplet 24 listew) postawione na stole z pozycją i obrotem, również na boku. Jedno lub dwa imadła.
+3. **Detal w imadle:** reguły mocowania (snap luźnej szczęki, listwy, błąd przy skosie), wysunięcie jako
+   zamiar, Manipulate detail, preset wyliczony z łańcucha. Imadło przestaje być układane wokół stocka.
+4. **Kolizje:** ruchy maszyny przeniesione do osi maszyny i sprawdzone z wyposażeniem i stołem w Play
+   i Verify.
+5. **Później:** przesuwanie imadła razem z detalem (ptaszek „move with stock”, schowany do tego czasu),
+   kilka detali i kilka imadeł naraz, inne wyposażenie (opór stały, płyta, kostka), 5 osi (wyposażenie
+   na stole obrotowym obraca się z jego osiami: najpierw musi działać łańcuch 3-osiowy).
+
+## Otwarte pytania
+
+- Gdzie jest punkt odniesienia maszyny: środek stołu na jego powierzchni czy zero maszyny?
+- Wymiary stołu Bridgeporta V1000 (powierzchnia, rowki), żeby stół był prawdziwy.
+- Czy preset ma być tylko wyliczany, czy też wpisywany (gdy operator zna położenie imadła na stole)?
+- Co z obecnym zapisem imadła w setupie (`AvangardeFixture`): przenieść do nowego układu, czy
+  traktować jak wersję próbną?
+
+## Co zostaje z obecnego kodu
+
+Bryły imadła i komplet listew (`model/fixtures.py`: łoże, prowadnice, korpusy, szczęki, listwy),
+rysowanie (`ui/fixtures.draw`), wpisy w liście projektu i okna listew. Zmienia się źródło położenia:
+ze stołu maszyny zamiast ze stocka. Do zmiany przy etapie 3: osobne przesuwanie każdej szczęki w
+X/Y/Z znika (stała szczęka to baza, luźna robi snap), szczęce zostaje tylko listwa; pola
+„Stock out at X−/X+” w Edit vise przechodzą do Manipulate detail jako strona + wartość.

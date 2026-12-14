@@ -149,6 +149,9 @@ list shows Fixture > Vise > Fixed jaw, Moving jaw under the setup, and a right c
 fixture, one vise (moved, its size) or one jaw (moved with its body and parallel, its parallel).
 For now it is only drawn: Simulate, Verify and the program do not check the tool against it
 (`engine.fixtures.shapes` gives the solids for that).
+The next step is a machine module (a reference point, the table, fixtures placed on it, the part
+clamped in them, the preset worked out from that chain, collisions in the machine's axes), kept apart
+from programming the paths: see [docs/machine-plan-pl.md](docs/machine-plan-pl.md) (Polish).
 
 ## Simulation and checking
 

@@ -2201,4 +2201,6 @@ Test: `test_layout.py` (żaden przycisk węższy niż jego podpis przy 1920 px).
   X−/X+” (dla szczęk w poprzek X: Y−/Y+); wpisanie wysunięcia przesuwa imadło wzdłuż szczęk
   (`model.fixtures.overhang`, `shift_for_overhang`), szczegóły imadła je pokazują. Na początek jeden
   detal (user: kilka detali naraz później).
-
+- Dalej (user 14.12.2026): wyposażenie jako wymienna część maszyny, maszyna osobnym modułem z jednym
+  punktem odniesienia (stół, imadło też na boku, kolizje w osiach maszyny); ptaszek „move with stock”
+  schowany do czasu stołu. Plan i reguły mocowania: `docs/machine-plan-pl.md`.
