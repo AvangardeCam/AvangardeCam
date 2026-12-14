@@ -114,6 +114,14 @@ Brakuje (user uzupełni z internetu albo z maszyny):
 - położenie środka stołu w REF (X, Y) i wysokość stołu względem REF Z (z wrzeciono–stół 710 mm przy Z w REF);
 - położenie rowków względem środka stołu (środkowy rowek w osi stołu?).
 
+Rozstaw rowków 100 mm i szerokość 18 mm user potwierdził na maszynie (14.12.2026). Znany jest też narożnik
+przesuwów w REF. Środek stołu da się z niego wyliczyć tylko przy założeniu, że stół jest wyśrodkowany na
+przesuwach; dlatego w opisie maszyny środek stołu jest osobną daną, a nie wynikiem. Jak go zmierzyć:
+
+- X: przy wrzecionie skrajnie z lewej odległość osi wrzeciona od lewego końca stołu (środek = X − odległość + 600);
+- Y: wrzeciono nad środkowym rowkiem;
+- Z: dotknięcie stołu zmierzonym narzędziem przy aktywnym presecie o zerowym Z.
+
 **Imadła zapisane obecną wersją** przechodzą do nowego układu (user). Obecne commity nie były wydane,
 więc w praktyce dotyczy to tylko plików testowych.
 
