@@ -77,6 +77,23 @@ class TestFixturesModel(unittest.TestCase):
         self.assertEqual(found[(0, 0, "jaw")], Bounds(-19.5, 50.0, -39.0, 105.5, 64.0, 1.0))
         self.assertEqual(found[(0, None, "bed")], Bounds(-24.0, -56.0, -61.0, 110.0, 101.0, -49.0))
 
+    def test_parallel_in_under_the_part(self):
+        """A parallel moved in from its jaw stands under the part (the user:
+        under the edge of the face it lies on); saved and read back; a drill
+        through the part over it finds it (its box)."""
+        inner = fixtures.Parallel(8.0, 26.0, in_mm=15.0)
+        fixture = fixtures.vises(1, (inner, fixtures.Parallel(8.0, 26.0)))
+        fixture = fixture.with_vise(0, replace(fixture.vises[0], own_parallel=True))
+        found = parts(fixture)
+        self.assertEqual(found[(0, 0, "parallel")], Bounds(-22.5, 27.0, -38.0, 102.5, 35.0, -12.0))
+        self.assertEqual(found[(0, 1, "parallel")], Bounds(-22.5, 0.0, -38.0, 102.5, 8.0, -12.0))
+        self.assertEqual(found[(0, 0, "jaw")].y_min, 50.0)  # the jaw stays at the part
+        self.assertEqual(fixtures.from_text(fixtures.to_text(fixture)), fixture)
+        old = fixtures.from_text(fixtures.to_text(fixtures.vises(1)))  # files from before: at the jaw
+        self.assertEqual(old.vises[0].jaws[0].parallel.in_mm, 0.0)
+        with self.assertRaises(fixtures.FixtureError):
+            fixtures.vises(1, (fixtures.Parallel(8.0, 26.0, in_mm=-1.0), None)).validate()
+
     def test_overhang(self):
         """The bar sticks out 9 mm past the jaws at X-: the vise moved along the jaws."""
         one = fixtures.vises(1)

@@ -50,7 +50,9 @@ MANUAL = (
     "parallels 100 mm over the table, the jaws 139.5 mm, opening up to 310 mm) or a vise with a bed and rails (a "
     "body behind each jaw). The jaws stand at the sides of the stock across the clamping axis, with a parallel stuck "
     "to the inside of each jaw, from the standard set (thickness × height, 125 mm long) or of any size. The moving "
-    "jaw has the fixed jaw's parallel, locked, until Custom parallel is ticked for it. The machine's table is drawn "
+    "jaw has the fixed jaw's parallel, locked, until Custom parallel is ticked for it. Parallel in from the jaw "
+    "moves a parallel in under the part, e.g. under the edge of the face it lies on when a step beside it would "
+    "hang over a parallel at the jaw; Verify and Play check the tools against it there. The machine's table is drawn "
     "under the vises, and the fixture's details give the preset that follows on the machine. The stock rests on the "
     "highest parallel of the vise; the other parallel stands on the same seat, so a lower one leaves a gap. More "
     "vises stand in a row along the jaws, the outer ones holding a long stock near its ends. The fixture follows "
@@ -150,7 +152,8 @@ def _box(coin, bounds, color, edges=True):
 def parallel_text(parallel):
     if parallel is None:
         return tr("no parallel")
-    return "{} {:g} × {:g}".format(tr("parallel"), parallel.thickness_mm, parallel.height_mm)
+    text = "{} {:g} × {:g}".format(tr("parallel"), parallel.thickness_mm, parallel.height_mm)
+    return text + (", {} {:g} mm".format(tr("in"), parallel.in_mm) if parallel.in_mm else "")
 
 
 def jaw_text(jaw, index, soft=False):
@@ -227,10 +230,13 @@ class ParallelFields:
         self.height_box.setToolTip(tr("From the vise's seat; the higher the parallel, the more of the stock stands above the jaw"))  # fmt: skip
         self.length_box = _length(shown.length_mm, 0.0, model.MAX_MM, name + "Length")
         self.length_box.setToolTip(tr("Along the jaw"))
+        self.in_box = _length(shown.in_mm, 0.0, model.MAX_SHIFT_MM, name + "In")
+        self.in_box.setToolTip(tr("Moved from the jaw in under the part: under the edge of the face it lies on (a step beside it hangs); 0: at the jaw"))  # fmt: skip
         form.addRow(tr("Parallel") + ":", self.choice)
         form.addRow(tr("Parallel thickness") + ":", self.thickness_box)
         form.addRow(tr("Parallel height") + ":", self.height_box)
         form.addRow(tr("Parallel length") + ":", self.length_box)
+        form.addRow(tr("Parallel in from the jaw") + ":", self.in_box)
         if parallel is None:
             self.choice.setCurrentIndex(0)
         elif parallel.standard:
@@ -256,6 +262,7 @@ class ParallelFields:
             self.thickness_box.setProperty("rawValue", parallel.thickness_mm)
             self.height_box.setProperty("rawValue", parallel.height_mm)
         self.length_box.setProperty("rawValue", parallel.length_mm)
+        self.in_box.setProperty("rawValue", parallel.in_mm)
 
     def lock(self, locked):
         """Locked: shown, not to be changed (the moving jaw without Custom)."""
@@ -266,7 +273,7 @@ class ParallelFields:
     def changed(self, slot):
         """Call slot when the parallel is changed in any of the fields."""
         self.choice.currentIndexChanged.connect(lambda *_args: slot())
-        for box in (self.thickness_box, self.height_box, self.length_box):
+        for box in (self.thickness_box, self.height_box, self.length_box, self.in_box):
             box.valueChanged.connect(lambda *_args: slot())
 
     def _chosen(self, *_args):
@@ -279,11 +286,12 @@ class ParallelFields:
         self.thickness_box.setEnabled(other)
         self.height_box.setEnabled(other)
         self.length_box.setEnabled(data != self.NONE and not getattr(self, "locked", False))
+        self.in_box.setEnabled(data != self.NONE and not getattr(self, "locked", False))
 
     def parallel(self):
         if self.choice.currentData() == self.NONE:
             return None
-        return model.Parallel(_value(self.thickness_box), _value(self.height_box), _value(self.length_box))
+        return model.Parallel(_value(self.thickness_box), _value(self.height_box), _value(self.length_box), _value(self.in_box))
 
 
 class SoftJawFields:
@@ -1023,7 +1031,7 @@ def view(job, vise, jaw):
     result = details.DetailsView(title, note)
     result.add_row(tr("Moved"), _shift_text(found.shift))
     p = found.parallel
-    result.add_row(tr("Parallel"), tr("none") if p is None else "{} × {} × {}".format(details.mm(p.thickness_mm), details.mm(p.height_mm), details.mm(p.length_mm)))  # fmt: skip
+    result.add_row(tr("Parallel"), tr("none") if p is None else "{} × {} × {}".format(details.mm(p.thickness_mm), details.mm(p.height_mm), details.mm(p.length_mm)) + (", {} {}".format(tr("in from the jaw"), details.mm(p.in_mm)) if p.in_mm else ""))  # fmt: skip
     result.add_row(tr("Grip"), grip_text(job, vise, jaw))
     result.add_button(tr("Edit jaw..."), lambda: edit_jaw(job, vise, jaw), "AvangardeCamEditJawButton")
     return result

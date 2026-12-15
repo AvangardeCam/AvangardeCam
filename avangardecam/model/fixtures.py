@@ -88,16 +88,23 @@ def _check_shift(shift):
 
 @dataclass(frozen=True)
 class Parallel:
-    """A parallel stuck to the inside of a jaw, in the middle of it."""
+    """A parallel on the inside of a jaw, in the middle of it; in_mm: moved
+    that far from the jaw in under the part (the user: a parallel under the
+    edge of the face the part lies on, e.g. beside a step that would hang
+    over a parallel at the jaw; also how a drill going through is checked
+    against it). 0: stuck to the jaw."""
 
     thickness_mm: float = 10.0  # across the jaw
     height_mm: float = 28.0
     length_mm: float = 125.0  # along the jaw
+    in_mm: float = 0.0  # from the jaw in under the part
 
     def validate(self):
         _check("parallel's thickness", self.thickness_mm)
         _check("parallel's height", self.height_mm)
         _check("parallel's length", self.length_mm)
+        if not 0.0 <= self.in_mm <= MAX_SHIFT_MM:
+            raise FixtureError("A parallel moves in from its jaw 0 to {:g} mm.".format(MAX_SHIFT_MM))
 
     @property
     def standard(self):
@@ -555,7 +562,8 @@ def blocks(fixture, stock, bands=None):
             if jaw.parallel is not None and soft is None:
                 p = jaw.parallel
                 p0, p1 = middle - p.length_mm / 2.0, middle + p.length_mm / 2.0
-                v0, v1 = sorted((face, face - out * p.thickness_mm))
+                inner = face - out * p.in_mm  # moved in under the part
+                v0, v1 = sorted((inner, inner - out * p.thickness_mm))
                 box = _box(p0, p1, v0, v1, seat, seat + p.height_mm, fixture.along, shift)
                 result.append(Block(index, j, "parallel", box))
             backs.append(body_end + _across(fixture, jaw.shift)[1])
