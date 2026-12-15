@@ -23,13 +23,17 @@ def fixture_of(job):
     return model.from_text(getattr(job, PROPERTY, ""))
 
 
-def set_fixture(job, fixture):
-    """Give the setup this fixture (None: no fixture)."""
+def set_fixture(job, fixture, keep_part=True):
+    """Give the setup this fixture (None: no fixture). keep_part: the part
+    stays where it sits along the jaws (model.fixtures.repinned), the
+    vises not changed stay where they stand; False for Move part."""
     if fixture is not None:
         try:
             fixture.validate()
         except model.FixtureError as exc:
             raise ProjectError(str(exc))
+        if keep_part and job.Stock is not None:
+            fixture = model.repinned(fixture_of(job), fixture, cam.stock_bounds(job))
     if not hasattr(job, PROPERTY):
         if fixture is None:
             return
@@ -76,6 +80,21 @@ def _change_vises(job, index, fn):
         set_fixture(job, fn(fixture, cam.stock_bounds(job), index))
     except model.FixtureError as exc:
         raise ProjectError(str(exc))
+
+
+def place_part(job, out, degrees=0.0):
+    """Move part: the part sits along the jaws as out asks (a
+    model.fixtures.PartOut; None: in the middle), first turned degrees
+    about Z in the vise: that turns the setup's zero point with it (as
+    Rotate 0-Point does), so the program changes."""
+    from dataclasses import replace
+
+    fixture = fixture_of(job)
+    if fixture is None:
+        raise ProjectError("{} has no fixture.".format(job.Label))
+    if degrees % 360.0:
+        cam.rotate_zero(job, degrees)
+    set_fixture(job, replace(fixture, part_out=out), keep_part=False)
 
 
 def remove(job):

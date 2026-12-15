@@ -353,6 +353,20 @@ def fixture(made=None):
     return fixtures.ask(job, made)
 
 
+def move_part(out=False, degrees=0.0):
+    """Others > Move part: the part in the active setup's vises
+    (ui.part_place); out given (a PartOut or None): no window (tests)."""
+    from avangardecam.ui import part_place
+    from avangardecam.ui import scene
+
+    doc = FreeCAD.ActiveDocument
+    job = scene.active_setup(doc) if doc is not None else None
+    if job is None:
+        _error(tr("Make a setup with a fixture first: Others > Fixture."))
+        return False
+    return part_place.ask(job, out, degrees)
+
+
 def next_setup():
     """CAM > Next setup: a new setup and the stock it starts from (ui.next_setup)."""
     from avangardecam.ui import next_setup as ui_next_setup

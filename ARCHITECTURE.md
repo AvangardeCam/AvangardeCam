@@ -166,6 +166,12 @@ a V along the jaws for a bar turned about them, a pocket of the outline in the j
 plate turned the other way), from the stock the setup starts from (`engine.soft_jaws.material`:
 `engine.next_setup.start_mesh`, or the stock's block turned with the zero point, `engine.op_zero.block_seen`;
 cached), the steel jaws behind them; the vise still lays itself out around the stock.
+Others > Move part (`ui/part_place.py`, `engine.fixtures.place_part`, `model.fixtures.PartOut`) puts the part
+along the jaws: it sticks out past the outermost jaw at one end as far as asked, kept as asked
+(`part_offset` moves all the vises and the table with them when the stock changes), or sits in the
+middle; Edit vise, Copy vise and the Fixture window keep the part where it sits (`repinned` in
+`engine.fixtures.set_fixture`). Turned 90°/180°/270° in the vise it turns the setup's zero point
+(`cam.rotate_zero`): the program changes.
 The fixture can be turned off (kept, neither drawn nor checked) and the machine's table turned on
 under it (off at first). While the fixture is on, Verify and Play check the tool against its boxes
 and the table's (`model/engine/ui fixture_crashes.py`): every move, rapid or cutting, with the

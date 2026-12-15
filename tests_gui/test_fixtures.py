@@ -21,6 +21,7 @@
 import os
 import tempfile
 import traceback
+from dataclasses import replace
 
 import FreeCAD
 import FreeCADGui
@@ -522,6 +523,51 @@ def step14():
     app_process()
     check(str(rows().get("Soft jaws", "")).endswith("the part 5.00 mm in them"), "the vise's details: {}".format(rows().get("Soft jaws")))
     shot("fixtures_11_soft_jaws")
+    later(300, step15)
+
+
+@safe
+def step15():
+    global BEFORE
+    BEFORE = engine().fixture_of(job())
+    menu = right_click(item("fixture", job().Name))
+    action = menu_action(menu, "AvangardeCamMovePart")
+    menu.close()
+    modal(move_part, name="AvangardeCamPartDialog")
+    action.trigger()
+    later(800, step16)
+
+
+def move_part(d):
+    side = d.findChild(QtWidgets.QComboBox, "AvangardeCamPartSide")
+    check(side.currentData() == 0 and not d.out.isEnabled(), "Move part: in the middle at first")
+    stock = cam().stock_bounds(job())
+    plus = model().part_out_at(BEFORE, stock, 1)
+    d.move.setProperty("rawValue", 20.0)
+    check(side.currentData() == 1 and abs(d.out.property("rawValue") - (plus + 20.0)) < 1e-6, "Move 20: sticks out 20 more at X+: {}".format(d.out.property("rawValue")))  # fmt: skip
+    side.setCurrentIndex(side.findData(-1))
+    d.out.setProperty("rawValue", 5.0)
+    check(abs(d.move.property("rawValue") - model().part_move(replace(BEFORE, part_out=model().PartOut(-1, 5.0)), stock)) < 1e-6, "X- 5: Move follows")  # fmt: skip
+    turn = d.findChild(QtWidgets.QComboBox, "AvangardeCamPartTurn")
+    turn.setCurrentIndex(turn.findData(90.0))
+    check("program changes" in d.note.text(), "a turn says the program changes")
+    turn.setCurrentIndex(turn.findData(0.0))
+    shot("fixtures_12_move_part")
+    ok_button(d).click()
+
+
+@safe
+def step16():
+    fixture = engine().fixture_of(job())
+    stock = cam().stock_bounds(job())
+    check(fixture.part_out == model().PartOut(-1, 5.0), "the part sticks out 5 at X-: {}".format(fixture.part_out))
+    check(abs(model().part_out_at(fixture, stock, -1) - 5.0) < 1e-6, "the vises moved for it")
+    panel().tree.setCurrentItem(item("fixture", job().Name))
+    app_process()
+    check(rows().get("The part") == "sticks out 5.00 mm at X−", "the fixture's details: {}".format(rows().get("The part")))
+    FreeCAD.ActiveDocument.undo()
+    app_process()
+    check(engine().fixture_of(job()) == BEFORE, "undo: back in one step")
     finish()
 
 

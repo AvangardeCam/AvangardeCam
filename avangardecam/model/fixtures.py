@@ -177,6 +177,22 @@ class Vise:
 
 
 @dataclass(frozen=True)
+class PartOut:
+    """Where the part sits along the jaws (Move part): how far it sticks out
+    past the outermost jaw at one end, kept as the user asked for it (a
+    stock changed later keeps it sticking out as far)."""
+
+    side: int  # -1: the minus end along the jaws (X- for jaws across Y), +1: the plus end
+    mm: float  # past the jaw's end; minus: the part ends inside the jaw
+
+    def validate(self):
+        if self.side not in (-1, 1):
+            raise FixtureError("The part sticks out at the minus or the plus end.")
+        if not -MAX_SHIFT_MM <= self.mm <= MAX_SHIFT_MM:
+            raise FixtureError("How far the part sticks out must be within ±{:g} mm.".format(MAX_SHIFT_MM))
+
+
+@dataclass(frozen=True)
 class Fixture:
     vises: tuple = (Vise(),)  # one or two, side by side along the jaws
     along: str = ALONG_Y
@@ -185,9 +201,12 @@ class Fixture:
     hidden: tuple = ()  # parts not drawn, still checked (view_key: ALL, TABLE, "<vise>", "<vise>:<jaw>")
     moved_x_mm: float = 0.0  # the part with the vises moved on the machine's table, the setup's X
     moved_y_mm: float = 0.0  # and Y (Edit vise > Move the part with the vise)
+    part_out: Optional[PartOut] = None  # the part along the jaws (Move part); None: in the middle
 
     def validate(self):
         _check_shift(self.moved + (0.0,))
+        if self.part_out is not None:
+            self.part_out.validate()
         if not 1 <= len(self.vises) <= MAX_VISES:
             raise FixtureError("A fixture has 1 to {} vises.".format(MAX_VISES))
         if self.along not in (ALONG_X, ALONG_Y):
@@ -301,6 +320,8 @@ def to_text(fixture):
         data["hidden"] = list(fixture.hidden)
     if any(fixture.moved):
         data["moved"] = list(fixture.moved)
+    if fixture.part_out is not None:
+        data["part_out"] = [fixture.part_out.side, fixture.part_out.mm]
     return json.dumps(data, sort_keys=True)
 
 
@@ -328,7 +349,9 @@ def from_text(text):
             found.append(Vise(jaws=jaws, soft=soft_jaws.SoftJaws(**soft) if soft else None, **item))
         hidden = tuple(str(k) for k in data.get("hidden", ()))
         mx, my = (float(v) for v in data.get("moved", (0.0, 0.0)))
-        return Fixture(tuple(found), data.get("along", ALONG_Y), bool(data.get("on", True)), bool(data.get("table", False)), hidden, mx, my)  # fmt: skip
+        out = data.get("part_out")
+        out = PartOut(int(out[0]), float(out[1])) if out else None
+        return Fixture(tuple(found), data.get("along", ALONG_Y), bool(data.get("on", True)), bool(data.get("table", False)), hidden, mx, my, out)  # fmt: skip
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -421,7 +444,9 @@ def footprint(vise):
 
 
 def places(fixture, stock):
-    """Where the middle of each vise is along the jaws, as it is moved."""
+    """Where the middle of each vise is along the jaws, as it is moved (the
+    part's place along the jaws, part_offset, left out: all the vises go
+    with it)."""
     return tuple(m + _across(fixture, v.shift)[0] for m, v in zip(middles(fixture, stock), fixture.vises))
 
 
@@ -494,14 +519,16 @@ def unmoved(fixture):
         return replace(j, shift_x_mm=0.0, shift_y_mm=0.0)
 
     vises = tuple(replace(v, shift_x_mm=0.0, shift_y_mm=0.0, jaws=tuple(jaw(j) for j in v.jaws)) for v in fixture.vises)
-    return replace(fixture, vises=vises)
+    return replace(fixture, vises=vises, part_out=None)
 
 
 def blocks(fixture, stock, bands=None):
     """The fixture's boxes around the stock (Bounds in the setup's
     coordinates); bands: the part's section for soft jaws (soft_layout)."""
     result = []
+    offset = part_offset(fixture, stock)
     for index, (vise, middle) in enumerate(zip(fixture.vises, middles(fixture, stock))):
+        middle += offset
         seat, back, front = _faces(fixture, index, stock, bands)
         soft = soft_layout(fixture, index, stock, bands)
         u0, u1 = middle - vise.jaw_width_mm / 2.0, middle + vise.jaw_width_mm / 2.0
@@ -580,7 +607,7 @@ def overhang(fixture, index, stock):
     them: (on the minus side, on the plus side), mm; minus: the jaw reaches
     past the stock there. The jaws' own shifts are left out: the vise's."""
     vise = fixture.vises[index]
-    middle = middles(fixture, stock)[index] + _across(fixture, vise.shift)[0]
+    middle = middles(fixture, stock)[index] + _across(fixture, vise.shift)[0] + part_offset(fixture, stock)
     low, high = (stock.x_min, stock.x_max) if fixture.along == ALONG_Y else (stock.y_min, stock.y_max)
     return (middle - vise.jaw_width_mm / 2.0) - low, high - (middle + vise.jaw_width_mm / 2.0)
 
@@ -593,6 +620,71 @@ def shift_for_overhang(fixture, index, stock, side, mm):
     along = _across(fixture, vise.shift)[0]
     neg, pos = overhang(fixture, index, stock)
     return along + (mm - neg) if side < 0 else along - (mm - pos)
+
+
+# -- the part along the jaws (Move part) --------------------------------------------------------
+#
+# The vises stand where they are laid out and moved (places); where the part
+# sits along the jaws moves all of them together, by part_offset, so that the
+# part sticks out past the outermost jaw as asked (PartOut). Moving one vise
+# (Edit vise) or adding one keeps the others where they are: the part's
+# overhang is taken as it then is (repinned).
+
+
+def _along_stock(fixture, stock):
+    return (stock.x_min, stock.x_max) if fixture.along == ALONG_Y else (stock.y_min, stock.y_max)
+
+
+def _jaw_ends(fixture, stock):
+    """The outermost jaw ends along the jaws (low, high), part_offset left out."""
+    ends = [(p - v.jaw_width_mm / 2.0, p + v.jaw_width_mm / 2.0) for p, v in zip(places(fixture, stock), fixture.vises)]
+    return min(e[0] for e in ends), max(e[1] for e in ends)
+
+
+def part_offset(fixture, stock):
+    """How far all the vises are moved along the jaws for the part to sit
+    where PartOut asks (0: no PartOut)."""
+    out = fixture.part_out
+    if out is None:
+        return 0.0
+    lo, hi = _along_stock(fixture, stock)
+    low, high = _jaw_ends(fixture, stock)
+    return (hi - out.mm - high) if out.side > 0 else (lo + out.mm - low)
+
+
+def part_out_at(fixture, stock, side, offset=None):
+    """How far the part sticks out past the outermost jaw at side (-1, +1)
+    with the vises moved by offset (None: as they are)."""
+    if offset is None:
+        offset = part_offset(fixture, stock)
+    lo, hi = _along_stock(fixture, stock)
+    low, high = _jaw_ends(fixture, stock)
+    return hi - (high + offset) if side > 0 else (low + offset) - lo
+
+
+def part_move(fixture, stock):
+    """How far the part is moved along the jaws from the middle (the vises
+    the other way), mm along the setup's X for jaws across Y, else Y."""
+    return -part_offset(fixture, stock)
+
+
+def out_for_move(fixture, stock, move):
+    """The PartOut that moves the part move mm along the jaws from the
+    middle: at the end it moves toward (the plus end for 0)."""
+    side = -1 if move < 0 else 1
+    return PartOut(side, round(part_out_at(fixture, stock, side, -move), 6))
+
+
+def repinned(old, new, stock):
+    """new, a change of old that is not a move of the part (Edit vise, Copy
+    vise, the Fixture window), with the part where it sits in old: the
+    vises not changed stay where they stand, the part's overhang is taken
+    as it then is."""
+    if old is None or new.part_out is None or new.part_out != old.part_out or new.along != old.along:
+        return new
+    offset = part_offset(old, stock)
+    side = new.part_out.side
+    return replace(new, part_out=PartOut(side, round(part_out_at(new, stock, side, offset), 6)))
 
 
 def with_shift_along(fixture, vise, value):

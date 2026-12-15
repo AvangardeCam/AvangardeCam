@@ -60,7 +60,10 @@ MANUAL = (
     "the parallels, the part sinks into them as far as asked (0: a third of its height) and its shape is cut into "
     "them: a V along the jaws for a bar turned about them, a pocket in the jaws' faces for a plate turned the other "
     "way; they are made thicker or higher when the part needs it. The stock is cut in as it lies: the one another "
-    "setup left, a blank from a file, or the stock's block turned with the zero point.\n\nIn the project list the "
+    "setup left, a blank from a file, or the stock's block turned with the zero point.\n\nOthers > Move part (or a "
+    "right click on Fixtures) puts the part along the jaws: how far it sticks out past the outermost jaw at one end, "
+    "or in the middle; all the vises go with it. It can turn the part 90° or 180° in the vise too, which changes the "
+    "program.\n\nIn the project list the "
     "fixture is under its setup: Fixtures, each vise by its kind (open it for its jaws), the machine's table. The "
     "eye beside each one hides it in 3D or shows it again; only the view: Verify and Play still check it. A right "
     "click on Fixtures: Edit fixture... (how many vises, the parallels of all, the machine's table), Turn off / "
@@ -497,7 +500,8 @@ class FixtureDialog(_Dialog):
         on = self.old.on if self.old is not None else True
         hidden = self.old.hidden if self.old is not None else ()
         moved = self.old.moved if self.old is not None else (0.0, 0.0)
-        made = model.Fixture(tuple(found), self.along.currentData(), on, self.table.isChecked(), hidden, *moved)
+        out = self.old.part_out if self.old is not None else None
+        made = model.Fixture(tuple(found), self.along.currentData(), on, self.table.isChecked(), hidden, *moved, out)
         if self.job.Stock is None:
             return made
         from avangardecam.engine import freecad_cam as cam
@@ -918,6 +922,7 @@ def menu(job, vise, jaw, parent=None):
         add(tr("Edit fixture..."), "AvangardeCamEditFixture", tr("Untick Machine table there to take the table away"), lambda: ask(job))  # fmt: skip
     elif vise is None:
         add(tr("Edit fixture..."), "AvangardeCamEditFixture", tr("How many vises, across X or Y, the parallels of all the jaws"), lambda: ask(job))  # fmt: skip
+        add(tr("Move part..."), "AvangardeCamMovePart", tr("Where the part sticks out along the jaws, or turn it in the vise"), lambda: _move_part(job))  # fmt: skip
         if engine.fixture_of(job).on:
             add(tr("Turn off"), "AvangardeCamTurnFixtureOff", tr("Keep the fixture, but neither draw it nor check the tool against it"), lambda: turn(job, False))  # fmt: skip
         else:
@@ -935,6 +940,12 @@ def menu(job, vise, jaw, parent=None):
     else:
         add(tr("Edit jaw..."), "AvangardeCamEditJaw", tr("Move this jaw along X, Y and Z, change its parallel and the parallel's height"), lambda: edit_jaw(job, vise, jaw))  # fmt: skip
     return result
+
+
+def _move_part(job):
+    from avangardecam.ui import part_place
+
+    return part_place.ask(job)
 
 
 def view(job, vise, jaw):
@@ -963,6 +974,9 @@ def view(job, vise, jaw):
         result.add_row(tr("Machine table"), tr("drawn and checked") if fixture.table else tr("not shown"))
         if any(fixture.moved):
             result.add_row(tr("Moved on the table"), "X {}   Y {}".format(*(details.mm(v) for v in fixture.moved)))
+        from avangardecam.ui import part_place
+
+        result.add_row(tr("The part"), part_place.text(fixture))
         result.add_row(tr("Jaws"), tr("across Y") if fixture.along == model.ALONG_Y else tr("across X"))
         for v in range(len(fixture.vises)):
             for j in (model.FIXED, model.MOVING):

@@ -397,6 +397,13 @@ TABS = (
                         _t("One vise or more for the active setup, with the parallels you put in; drawn around the stock. A right click on the fixture, a vise or a jaw in the list edits it"),  # fmt: skip
                         "fixture",
                     ),
+                    Action(
+                        "others_move_part",
+                        _t("Move part"),
+                        "Draft_Move",
+                        tip=_t("Where the part sits in the active setup's vises: how far it sticks out along the jaws, or turned 90°/180° in the vise (that changes the program)"),  # fmt: skip
+                        handler="move_part",
+                    ),
                 ),
             ),
         ),

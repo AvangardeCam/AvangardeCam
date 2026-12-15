@@ -93,8 +93,13 @@ obrót 90°/180°).
    ścianie), imadło dalej snapuje się do stocka, a miękkie szczęki („Soft jaws cut to the part”) mają
    wycięty kształt detalu (komórki 0,5 mm w górę i 1 mm wzdłuż szczęk: V wzdłuż szczęk dla pręta
    obróconego wokół nich, kieszeń obrysu w czole szczęki dla płytki obróconej w drugą stronę), liczony
-   z prawdziwego stocka (z poprzedniego setupu, z pliku albo blok stocka obrócony z zerem). Dalej w tym etapie: reguły mocowania (snap luźnej szczęki, listwy, błąd przy skosie), wysunięcie jako
-   zamiar, Manipulate detail, preset wyliczony z łańcucha. Imadło przestaje być układane wokół stocka.
+   z prawdziwego stocka (z poprzedniego setupu, z pliku albo blok stocka obrócony z zerem). **Move part zrobione (15.12.2026):** Others > Move part (też w menu Fixtures). Wysunięcie jako zamiar:
+   koniec X−/X+ i ile mm za skrajną szczęką albo „In the middle”, zapisane na Fixture (`PartOut`) i
+   trzymane po zmianie stocka. „Move along X” jest zsynchronizowane z wysunięciem. Wszystkie imadła
+   jadą razem ze stołem, więc zmienia się preset, a program nie. Edit vise, Copy vise i okno Fixture
+   zostawiają detal tam, gdzie siedzi (wysunięcie przeliczone). Obrót 90°/180°/270° = Rotate 0-Point,
+   z ostrzeżeniem, że zmienia program. Dalej w tym etapie: reguły mocowania (snap luźnej szczęki,
+   listwy, błąd przy skosie), preset wyliczony z łańcucha. Imadło przestaje być układane wokół stocka.
 4. **Kolizje:** ruchy maszyny przeniesione do osi maszyny i sprawdzone z wyposażeniem i stołem w Play
    i Verify.
    **Zaczęte (14.12.2026, user: „imadła i maszyna dopiero, jeśli ktoś je włączy”):** Fixture można
