@@ -14,7 +14,9 @@ the Delete key). Dragging an operation changes the
 order of its setup's operations (operation_order). A right click on a
 sketch hides or shows it in 3D (sketch_visibility). A setup's fixture, its
 vises and their jaws (ui.fixtures) have their own menus and an eye in the
-second column that hides them in 3D. Entries the user opened or closed
+second column that hides them in 3D; so have the models, sketches, the
+stock, the operations and the groups Model, Sketches and Operations
+(list_eyes). Entries the user opened or closed
 stay so over refreshes.
 """
 
@@ -26,7 +28,7 @@ from PySide.QtCore import QT_TRANSLATE_NOOP
 
 from avangardecam import tr
 from avangardecam.engine import freecad_cam as cam
-from avangardecam.ui import activate_geometry, cycle_time, delete_operation, details, operation_order, picking, scene, sketch_visibility
+from avangardecam.ui import activate_geometry, cycle_time, delete_operation, details, list_eyes, operation_order, picking, scene, sketch_visibility
 from avangardecam.ui import fixtures as ui_fixtures
 from avangardecam.ui import next_setup as ui_next_setup
 from avangardecam.ui import op_zero as ui_op_zero
@@ -145,7 +147,7 @@ class ProjectPanel(QtWidgets.QWidget):
         self.tree.setObjectName("AvangardeCamProjectList")
         self.tree.setHeaderHidden(True)
         self.tree.setRootIsDecorated(True)
-        self.tree.setColumnCount(2)  # the second: the eye of a fixture's part (ui.fixtures)
+        self.tree.setColumnCount(2)  # the second: the eye of an entry drawn in 3D (ui.fixtures, list_eyes)
         header = self.tree.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
@@ -234,6 +236,7 @@ class ProjectPanel(QtWidgets.QWidget):
             self._add_setup(job, job is active)
         if not jobs:
             self._add_group(self.tree, "setup", [])
+        list_eyes.mark_all(self)
         for item in self._items():
             opened = self._opened.get(self._key(item))
             if opened is not None:
@@ -363,13 +366,15 @@ class ProjectPanel(QtWidgets.QWidget):
 
     def _on_clicked(self, item, column):
         """Clicking a model or a sketch selects it in the 3D view too; the
-        eye of a fixture's part hides it in 3D or shows it."""
+        eye in the second column hides the entry in 3D or shows it."""
         doc = FreeCAD.ActiveDocument
         if doc is None or item.data(0, KIND_ROLE) is None:
             return
         if column == ui_fixtures.EYE_COLUMN:
             key = item.data(column, ui_fixtures.EYE_ROLE)
             if ui_fixtures.eye_clicked(doc, item.data(0, KIND_ROLE), item.data(0, NAME_ROLE), key):
+                return
+            if list_eyes.clicked(self, item):
                 return
         self._pushing_selection = True
         try:

@@ -174,7 +174,7 @@ Facing zdejmuje naddatek z góry całego stocku, aż do górnej ściany modelu.
 
 - **Kolejność:** przeciągnij operację myszą w drzewie, np. Facing 1 przed wiercenie.
 - **Edycja:** prawy klik → **Edit...** otwiera okno, w którym operacja powstała. Szybkie zmiany zrobisz też w panelu Details.
-- **Ukrywanie:** prawy klik → **Hide in 3D**. Operacja jest oznaczona *(hidden)*, a jej ścieżka nie zasłania widoku. Zostaje w programie.
+- **Ukrywanie:** prawy klik → **Hide in 3D**. Operacja jest oznaczona *(hidden)*, a jej ścieżka nie zasłania widoku. Zostaje w programie. To samo jednym kliknięciem robi oczko obok pozycji na liście projektu, także dla modelu, szkicu, stocka i całej grupy Model, Sketches albo Operations.
 - **Wyłączanie:** prawy klik → **Switch off**. Operacja zostaje na liście, ale nie trafia do programu ani do symulacji.
 - **Usuwanie:** prawy klik → Delete.
 

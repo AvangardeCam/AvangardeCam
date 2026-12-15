@@ -60,7 +60,7 @@ _active = {}
 _framed = {}
 # document name -> name of the operation whose path is red (not saved)
 _highlighted = {}
-# document name -> names of the operations hidden in 3D (not saved)
+# document name -> names of the operations, models and stocks hidden in 3D (not saved)
 _hidden = {}
 # (document name, operation name) -> (its path as G-code, path_drawing)
 _drawings = {}
@@ -94,15 +94,24 @@ def to_view(doc, point):
 
 
 def hidden(op):
-    """Whether the user hid an operation's path in 3D."""
-    return op.Name in _hidden.get(op.Document.Name, ())
+    """Whether the user hid an operation's path, a model or a stock in 3D."""
+    return op is not None and op.Name in _hidden.get(op.Document.Name, ())
 
 
 def set_hidden(op, hide):
-    names = _hidden.setdefault(op.Document.Name, set())
-    if hide != (op.Name in names):
-        names.symmetric_difference_update({op.Name})
-        apply(op.Document)
+    set_all_hidden([op], hide)
+
+
+def set_all_hidden(objects, hide):
+    """Hide operations, models or stocks in 3D (or show them again), then draw once."""
+    changed = set()
+    for obj in objects:
+        names = _hidden.setdefault(obj.Document.Name, set())
+        if hide != (obj.Name in names):
+            names.symmetric_difference_update({obj.Name})
+            changed.add(obj.Document)
+    for doc in changed:
+        apply(doc)
 
 
 def highlight_operation(doc, op):
@@ -468,7 +477,7 @@ def apply(doc):
     if active is not None and _view(active) is not None and not _view(active).Visibility:
         _view(active).Visibility = True  # FreeCAD then shows its children: fixed below
     for model in cam.models(doc):
-        _show(model, True)
+        _show(model, not hidden(model))
     for obj in doc.Objects:
         if cam.owner(obj) == ("sketch", obj):
             style_sketch(obj)
@@ -482,9 +491,10 @@ def apply(doc):
         for op in job.Operations.Group:
             for helper in cam.helper_objects(op):
                 _show(helper, False)
-        _show(job.Stock, on)
-        next_setup.show_stock(job, on)  # a stock left by another setup: its own shape, not its box
-        ui_op_zero.show_block(job, on)  # a block at an odd angle to the zero point: as it lies, not the box around it
+        stock_on = on and not hidden(job.Stock)
+        _show(job.Stock, stock_on)
+        next_setup.show_stock(job, stock_on)  # a stock left by another setup: its own shape, not its box
+        ui_op_zero.show_block(job, stock_on)  # a block at an odd angle to the zero point: as it lies, not the box around it
         fixtures.draw(job, on)  # the setup's vise around its stock
         for op in job.Operations.Group:
             _show(op, on and not hidden(op))

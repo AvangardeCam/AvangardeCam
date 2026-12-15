@@ -171,7 +171,7 @@ Facing takes the allowance off the top of the whole stock, down to the top face 
 
 - **Order:** drag an operation up or down in the tree, e.g. Facing 1 before the drilling.
 - **Edit:** right click → **Edit...** opens the window the operation was made in. Quick changes can also be made in Details.
-- **Hide:** right click → **Hide in 3D**. The operation is marked *(hidden)* and its path no longer clutters the view. It stays in the program.
+- **Hide:** right click → **Hide in 3D**. The operation is marked *(hidden)* and its path no longer clutters the view. It stays in the program. The eye beside an entry of the project list does the same with one click, also for a model, a sketch, the stock and the whole Model, Sketches or Operations group.
 - **Switch off:** right click → **Switch off**. The operation stays in the list but is left out of the program and the simulation.
 - **Delete:** right click → Delete.
 
