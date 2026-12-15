@@ -414,6 +414,7 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
             shape = region["region"]
             if "models" in region:  # a floor's (_floor_regions)
                 shape = _out_of_stock(shape, stock.face, region["models"], out)
+            walls = shape  # the offset pattern keeps off these; the stock's holes are only no material
             if material is not None:
                 shape = _without_empty(shape, stock.face, is_inside)
                 if shape is None:
@@ -426,7 +427,7 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
                         result.append(clearing.Piece(own, above, *native))
                         continue
             if adaptive.pattern == operations.PATTERN_OFFSET:
-                cleared = adaptive_offset.plan(shape, stock.face, is_inside, tool_diameter_mm, adaptive, float(obj.Tolerance))
+                cleared = adaptive_offset.plan(walls, stock.face, is_inside, tool_diameter_mm, adaptive, float(obj.Tolerance))
             else:
                 path2d = PathAdaptive.convertTo2d(_discretized(shape))
                 cleared = _clear_area(obj, adaptive, tool_diameter_mm, kind, stock.paths, path2d)

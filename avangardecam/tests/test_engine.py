@@ -1948,6 +1948,26 @@ class TestEngine(unittest.TestCase):
             conventional, climb = self.taken_off(cuts[z], (b.x_min, b.y_min, b.x_max, b.y_max), 3.0)
             self.assertLess(conventional, most * (conventional + climb), "climb milling at Z{}".format(z))
 
+    def test_adaptive_offset_pattern_after_roughing(self):
+        """The offset pattern reads what the operations before left: after
+        a roughing leaving 1 mm on the walls it takes only that band (the
+        middle of the pocket gone over at the lift height or left out)."""
+        plate, job, tc = self.adaptive_setup()
+        cam.add_adaptive(job, operations.Adaptive(-5.0, finish_xy_mm=1.0), tc, plate, [self.floor(plate, 7.0)])
+        settings = operations.Adaptive(-5.0, step_over_percent=40.0, pattern=operations.PATTERN_OFFSET)
+        op = cam.add_adaptive(job, settings, tc, plate, [self.floor(plate, 7.0)])
+        cuts = self.cuts(op)[-5.0]
+        walls = [(0.05 + x * 0.1, y) for x in range(139) for y in (-4.95, 4.95)]
+        walls += [(x, -4.95 + y * 0.1) for y in range(99) for x in (0.05, 13.95)]
+        reachable = [p for p in walls if self.box_distance(p, 3.0, -2.0, 11.0, 2.0) <= 2.95]
+        self.assertCleared(cuts, reachable, 3.0, "the band along the walls")
+        middle = [p for segment in cuts for p in segment if self.box_distance(p, 3.0, -2.0, 11.0, 2.0) > 0.0]
+        self.assertEqual(middle, [], "only the wall loop cuts")
+        again = cam.add_adaptive(job, settings, tc, plate, [self.floor(plate, 7.0)])
+        # the pocket's sharp corners keep material the tool cannot reach: at most the wall loop again
+        length = sum(math.dist(a, b) for a, b in self.cuts(again).get(-5.0, []))
+        self.assertLessEqual(length, 2 * (8.0 + 4.0) + 0.1, "after it only the wall loop again, round the corners")
+
     def test_adaptive_floor_area_joined_keeps_its_holes(self):
         """A user's block with a slot: around the
         slot's floor, on its own level, the area had the two strips of the

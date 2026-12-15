@@ -29,12 +29,21 @@ comes back, going down in the air beside the stock. Each loop goes with
 the material on its right (climb milling with the spindle turning
 clockwise): a pocket counterclockwise, round a part clockwise.
 
+Along a loop, where the tool would take nothing (cleared by an operation
+before, or the air) for more than AIR_MM it goes over at the lift height,
+as over cleared floor in libarea's paths.
+
 From one loop to the next the tool feeds straight over to the nearest
 point when it is no more than two steps away and the way stays off the
 walls; else it goes over the safe height. A closed loop come to so is
 started on a helix within the loops already cut (none on the walls'
-own loop: there it goes straight down). The material a setup before
-left is not read: the loops cover the whole area on each level.
+own loop: there it goes straight down).
+
+The material is what engine.adaptive gives as the stock of a level: the
+Job's stock, or what the operations before left (engine.op_stock,
+start_stock.area): a loop over material cleared before is left out, or
+gone over at the lift height (a finishing offset after a roughing with
+Finish XY keeps to the band left along the walls).
 """
 
 import math
@@ -46,6 +55,7 @@ from avangardecam.model import clearing
 
 OUTSIDE_GAP_MM = 1.0  # as engine.adaptive: the tool goes down this far clear of the stock
 SPACING_MM = 0.2  # the loops are walked in steps of this (then straight runs joined)
+AIR_MM = 2.0  # ways over cleared floor (or air) longer than this are gone over at the lift height
 HELIX_PART = 0.25  # the helix into a closed loop: at most this part of the tool's diameter
 _TINY_MM2 = 1e-4
 
@@ -132,6 +142,75 @@ def _runs(points, reach, cutting):
     return [r for r in runs if len(r[1]) > 1 and any(any(_inside(f, p) for f in cutting) for p in r[1])]
 
 
+def _with_cleared(region, stock):
+    """An area to clear (flat on Z0) with the stock's holes touching it:
+    where the operations before took all the material from the level up
+    (engine.adaptive._regions cut them out of the area). They are no
+    walls: the part is never in them, and a loop going there cuts nothing
+    (_sections)."""
+    holes = [Part.Face(w) for f in stock.Faces for w in f.Wires if not w.isSame(f.OuterWire)]
+    touching = [h for h in holes if h.distToShape(region)[0] < 1e-3]
+    if not touching:
+        return region
+    try:
+        filled = region.fuse(touching).removeSplitter()
+    except (Part.OCCError, FreeCAD.Base.FreeCADError):
+        return region
+    faces = [f for f in filled.Faces if f.Area > _TINY_MM2]
+    return _compound(faces) if faces else region
+
+
+def _length(points):
+    return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+
+
+def _sections(points, cutting, closed):
+    """[(CUT or LINK, points)] along a loop or a run: where the tool takes
+    nothing (no material within its radius: cleared before, or the air) for
+    more than AIR_MM, it goes over at the lift height (LINK, as libarea's
+    ways over cleared floor), else it cuts. An open run keeps no more than
+    OUTSIDE_GAP_MM of air at its ends (the tool goes down there)."""
+    flags = [any(_inside(f, p) for f in cutting) for p in points]
+    if not any(flags):
+        return []
+    # a point's neighbours too: the tool takes some there between the points
+    near = [flags[i] or (i > 0 and flags[i - 1]) or (i + 1 < len(flags) and flags[i + 1]) for i in range(len(flags))]
+    groups = []  # [cutting, [points]]
+    for point, flag in zip(points, near):
+        if groups and groups[-1][0] == flag:
+            groups[-1][1].append(point)
+        else:
+            groups.append([flag, [groups[-1][1][-1]] if groups else [], ])
+            groups[-1][0] = flag
+            groups[-1][1].append(point)
+    if not closed:
+        for end in (0, -1):
+            flag, part = groups[end]
+            if not flag and _length(part) > OUTSIDE_GAP_MM:
+                part = part if end == -1 else part[::-1]
+                kept = [part[0]]
+                for a, b in zip(part, part[1:]):
+                    kept.append(b)
+                    if _length(kept) >= OUTSIDE_GAP_MM:
+                        break
+                groups[end][1] = kept if end == -1 else kept[::-1]
+    result = []
+    for i, (flag, part) in enumerate(groups):
+        inner = 0 < i < len(groups) - 1 or closed
+        kind = clearing.LINK if not flag and inner and _length(part) > AIR_MM else clearing.CUT
+        if result and result[-1][0] == kind == clearing.CUT:
+            result[-1][1].extend(part[1:])
+        elif kind == clearing.LINK:
+            result.append((kind, part[1:]))
+        else:
+            result.append((kind, list(part)))
+    if result and result[0][0] == clearing.LINK:  # a loop starting over cleared floor: start where it cuts
+        result = result[1:]
+    if result and result[-1][0] == clearing.LINK:
+        result = result[:-1]
+    return result
+
+
 def _straight(points, tolerance):
     """points without those on a straight run (within tolerance)."""
     if len(points) < 3:
@@ -157,6 +236,7 @@ def plan(region, stock, inside, tool_diameter_mm, adaptive, tolerance):
     step = adaptive.offset_step_mm(tool_diameter_mm)
     first = radius + adaptive.finish_xy_mm
     if inside:
+        region = _with_cleared(region, stock)
         material = region.common(stock) if stock.Faces else region
     else:
         material = stock.cut(region) if region.Faces else stock
@@ -226,7 +306,10 @@ def plan(region, stock, inside, tool_diameter_mm, adaptive, tolerance):
             if closed:
                 j = 0 if at is None else min(range(len(points)), key=lambda m: math.dist(at, points[m]))
                 points = points[j:] + points[: j + 1]
-            begin = points[0]
+            sections = _sections(points, cutting, closed)
+            if not sections:
+                continue
+            begin = sections[0][1][0]
             if at is not None and math.dist(at, begin) <= near and way_free(at, begin):
                 result[-1][2].append((clearing.CUT, (begin,)))
             elif not closed:
@@ -239,8 +322,9 @@ def plan(region, stock, inside, tool_diameter_mm, adaptive, tolerance):
                 result.append([helix, start, []])
                 if helix is not None:
                     result[-1][2].append((clearing.CUT, (begin,)))
-            result[-1][2].append((clearing.CUT, tuple(_straight(points, tol))))
-            at = points[-1]
+            for kind, part in sections:
+                result[-1][2].append((kind, tuple(_straight(part, tol)) if kind == clearing.CUT else tuple(part)))
+            at = sections[-1][1][-1]
     return [(helix, start, tuple(paths)) for helix, start, paths in result]
 
 
