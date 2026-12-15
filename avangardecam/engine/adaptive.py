@@ -15,6 +15,8 @@ On intermediate levels adaptive_regions keeps only areas containing a
 floor. For full levels the experimental option uses projected outer loops
 and pockets (_full_regions) in place of FreeCAD's roughing helper.
 adaptive_round generates the spiral for supported disks in this mode.
+With the offset pattern (Adaptive.pattern) adaptive_offset gives the XY
+paths of each area instead of libarea.
 All other XY paths come from libarea. This proxy is FreeCAD's own Adaptive (properties,
 task panel in expert mode); its path is where the tool centre goes, and
 the NC program reads it (freecad_cam.nc_moves).
@@ -36,9 +38,11 @@ import Path
 import Path.Op.Adaptive as PathAdaptive
 
 from avangardecam.engine import adaptive_regions
+from avangardecam.engine import adaptive_offset
 from avangardecam.engine import freecad_versions as versions
 from avangardecam.model import adaptive_round, clearing
 from avangardecam.model import nc
+from avangardecam.model import operations
 from avangardecam.model import start_stock
 
 from avangardecam.engine import op_stock  # noqa: E402
@@ -421,8 +425,11 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
                     if native is not None:
                         result.append(clearing.Piece(own, above, *native))
                         continue
-            path2d = PathAdaptive.convertTo2d(_discretized(shape))
-            cleared = _clear_area(obj, adaptive, tool_diameter_mm, kind, stock.paths, path2d)
+            if adaptive.pattern == operations.PATTERN_OFFSET:
+                cleared = adaptive_offset.plan(shape, stock.face, is_inside, tool_diameter_mm, adaptive, float(obj.Tolerance))
+            else:
+                path2d = PathAdaptive.convertTo2d(_discretized(shape))
+                cleared = _clear_area(obj, adaptive, tool_diameter_mm, kind, stock.paths, path2d)
             for helix, start, paths in cleared:
                 if helix is None:
                     start, paths = _in_from_outside(stock.face, start, paths, tool_diameter_mm / 2.0)

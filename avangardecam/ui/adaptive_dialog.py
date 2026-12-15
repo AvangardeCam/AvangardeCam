@@ -175,6 +175,19 @@ class AdaptiveFields(QtCore.QObject):
         self.from_stock.toggled.connect(self._from_stock)
         for row in _MAIN[:2]:
             add(form, *row)
+        self.pattern = QtWidgets.QComboBox()
+        self.pattern.setObjectName("AvangardeCamAdaptivePattern")
+        self.pattern.addItem(tr("Adaptive"), model_operations.PATTERN_ADAPTIVE)
+        self.pattern.addItem(tr("Offset (parallel to the walls)"), model_operations.PATTERN_OFFSET)
+        self.pattern.setToolTip(
+            tr("Adaptive: an even load on the tool. Offset: loops parallel to the walls, a step over apart "
+               "(at most {:g} % of the tool), from the middle out, the last on the walls; e.g. to finish a floor.").format(
+                model_operations.OFFSET_MAX_STEP_PERCENT
+            )
+        )
+        self.pattern.setCurrentIndex(self.pattern.findData(adaptive.pattern))
+        self.pattern.currentIndexChanged.connect(lambda *_args: self.typed.emit())
+        form.addRow(tr("Pattern") + ":", self.pattern)
         self.step_over = QtWidgets.QDoubleSpinBox()
         self.step_over.setObjectName("AvangardeCamAdaptiveStepOver")
         self.step_over.setRange(1.0, 100.0)
@@ -247,7 +260,10 @@ class AdaptiveFields(QtCore.QObject):
     def show_step_over(self, tool):
         """The step over in mm of a model Tool beside its percentage."""
         if tool is not None and tool.diameter_mm:
-            self.step_over_mm.setText("= {:g} mm".format(round(tool.diameter_mm * self.step_over.value() / 100.0, 3)))
+            percent = self.step_over.value()
+            if self.pattern.currentData() == model_operations.PATTERN_OFFSET:
+                percent = min(percent, model_operations.OFFSET_MAX_STEP_PERCENT)
+            self.step_over_mm.setText("= {:g} mm".format(round(tool.diameter_mm * percent / 100.0, 3)))
         else:
             self.step_over_mm.setText("")
 
@@ -265,6 +281,7 @@ class AdaptiveFields(QtCore.QObject):
             values["start_z_mm"] = None
         return model_operations.Adaptive(
             step_over_percent=self.step_over.value(),
+            pattern=self.pattern.currentData(),
             helix_angle_deg=self.helix.value(),
             finishing_pass=self.finishing.isChecked(),
             experimental_adaptive=self.experimental.isChecked(),
@@ -300,6 +317,9 @@ class AdaptiveFields(QtCore.QObject):
         self.experimental.blockSignals(True)
         self.experimental.setChecked(adaptive.experimental_adaptive)
         self.experimental.blockSignals(False)
+        self.pattern.blockSignals(True)
+        self.pattern.setCurrentIndex(self.pattern.findData(adaptive.pattern))
+        self.pattern.blockSignals(False)
 
 
 class AdaptiveDialog(QtWidgets.QDialog):

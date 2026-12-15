@@ -429,6 +429,11 @@ class ThreadMilling:
 
 
 LIFT_MM = 0.5  # adaptive clearing: rapid moves over cleared floor (the user's choice)
+# how an adaptive clearing goes over its areas (Adaptive.pattern)
+PATTERN_ADAPTIVE = "adaptive"  # libarea's adaptive paths (FreeCAD)
+PATTERN_OFFSET = "offset"  # loops parallel to the walls (engine.adaptive_offset)
+PATTERNS = (PATTERN_ADAPTIVE, PATTERN_OFFSET)
+OFFSET_MAX_STEP_PERCENT = 50.0  # loops further apart leave material between them in corners
 _LEVEL_GAP_MM = 1e-3  # a level closer than this under the top of the stock cuts nothing
 
 
@@ -465,6 +470,11 @@ class Adaptive:
     (FreeCAD's finishing profile).
     experimental_adaptive: use the AvangardeCam region planner for the
     whole model and the native spiral for supported circular pockets.
+    pattern: PATTERN_ADAPTIVE, libarea's adaptive paths, or PATTERN_OFFSET,
+    loops parallel to the walls a step over apart (engine.adaptive_offset;
+    the user, 2026-12-15: floors are finished so, 40 %, kept off the walls;
+    an option for any clearing). The offset step is at most
+    OFFSET_MAX_STEP_PERCENT of the tool.
     """
 
     z_depth_mm: float
@@ -477,6 +487,7 @@ class Adaptive:
     finishing_pass: bool = True
     start_z_mm: Optional[float] = None
     experimental_adaptive: bool = False
+    pattern: str = PATTERN_ADAPTIVE
 
     KIND = "adaptive"
 
@@ -501,7 +512,13 @@ class Adaptive:
                 raise ValueError("The {} must be 0 mm or more, got {:g} mm".format(text, value))
         if not 0.0 < self.helix_angle_deg < 90.0:
             raise ValueError("The helix angle must be between 0° and 90°, got {:g}°".format(self.helix_angle_deg))
+        if self.pattern not in PATTERNS:
+            raise ValueError("Unknown clearing pattern: {}".format(self.pattern))
         return self
+
+    def offset_step_mm(self, tool_diameter_mm):
+        """The distance between the loops of the offset pattern."""
+        return tool_diameter_mm * min(self.step_over_percent, OFFSET_MAX_STEP_PERCENT) / 100.0
 
     def bottom_mm(self):
         """The lowest level: Z-Depth raised by the allowance in Z, which an
@@ -559,6 +576,8 @@ def to_json(operation):
     data.update(asdict(operation))
     if isinstance(operation, Adaptive) and not operation.experimental_adaptive:
         data.pop("experimental_adaptive")  # keep standard operations readable by earlier versions
+    if isinstance(operation, Adaptive) and operation.pattern == PATTERN_ADAPTIVE:
+        data.pop("pattern")  # the same
     return json.dumps(data, sort_keys=True)
 
 

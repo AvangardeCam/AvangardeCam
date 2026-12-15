@@ -1895,6 +1895,59 @@ class TestEngine(unittest.TestCase):
         conventional, climb = self.taken_off(cuts[0.1], (b.x_min, b.y_min, b.x_max, b.y_max), 3.0)
         self.assertLess(conventional, 0.01 * (conventional + climb), "climb milling")
 
+    def test_adaptive_offset_pattern(self):
+        """The offset pattern (the user, 2026-12-15: floors finished with
+        Adaptive "in the offset version", 40 %, kept off the walls): loops
+        parallel to the walls a step apart, the last on the walls' own
+        offset, climb milling; in a pocket from the middle out."""
+        plate, job, tc = self.adaptive_setup()
+        settings = operations.Adaptive(-5.0, step_over_percent=40.0, finish_xy_mm=0.2, pattern=operations.PATTERN_OFFSET)
+        self.assertEqual(operations.from_json(operations.to_json(settings)), settings)
+        self.assertNotIn("pattern", operations.to_json(operations.Adaptive(-5.0)))
+        with self.assertRaises(ValueError):
+            operations.Adaptive(-5.0, pattern="zigzag").validate()
+        self.assertAlmostEqual(operations.Adaptive(-5.0, step_over_percent=80.0).offset_step_mm(6.0), 3.0)
+        op = cam.add_adaptive(job, settings, tc, plate, [self.floor(plate, 7.0)])
+        self.assertEqual(cam.adaptive_of(op)[1], settings)
+        cuts = self.cuts(op)[-5.0]
+        points = [p for segment in cuts for p in segment]
+        self.assertEqual([p for p in points if self.box_distance(p, 3.2, -1.8, 10.8, 1.8) > 0.02], [], "kept 3.2 off the walls")
+        self.assertAlmostEqual(max(p[0] for p in points), 10.8, places=2)
+        pocket = [(0.3 + x * 0.5, -4.7 + y * 0.5) for x in range(27) for y in range(19)]
+        reachable = [p for p in pocket if self.box_distance(p, 3.2, -1.8, 10.8, 1.8) <= 2.95]  # not the sharp corners
+        self.assertCleared(cuts, reachable, 3.0, "the pocket's floor")
+        # from the middle out (the first loop goes as a slot, cut on both sides), on the walls climb milling
+        last = list(cam.adaptive_moves(op, op.Proxy))
+        ring = [(m.x, m.y) for m in last if m.kind == "line" and m.z is not None and abs(m.z + 5.0) < 1e-6][-40:]
+        turns = [math.atan2(c[1] - b[1], c[0] - b[0]) - math.atan2(b[1] - a[1], b[0] - a[0]) for a, b, c in zip(ring, ring[1:], ring[2:]) if a != b and b != c]  # fmt: skip
+        turning = sum((t + math.pi) % (2 * math.pi) - math.pi for t in turns)
+        self.assertGreater(turning, math.pi, "the last loop counterclockwise: climb milling on the walls")
+
+    def test_adaptive_offset_pattern_round_a_part(self):
+        """The offset pattern outside: over the plate the whole stock, round
+        it from the edge of the stock in, kept off it, climb milling."""
+        import Part
+
+        plate = self.doc.addObject("Part::Feature", "Plate")
+        plate.Shape = Part.makeBox(70, 40, 10, FreeCAD.Vector(-35, -20, -10))
+        self.doc.recompute()
+        job = cam.ensure_job(self.doc, [plate])
+        cam.set_stock(job, stock.BoxStock(2.1, 2.1, 5.1, 5.1, 0.0, 2.6))
+        tc = cam.add_tool(job, self.variant(5, "Aluminium"))
+        adaptive = operations.Adaptive(-2.0, step_over_percent=40.0, finish_xy_mm=0.2, finish_z_mm=0.1, pattern=operations.PATTERN_OFFSET)
+        cuts = self.cuts(cam.add_adaptive(job, adaptive, tc))
+        self.assertEqual(sorted(cuts, reverse=True), [0.1, -1.9])
+        b = cam.stock_bounds(job)
+        grid = [(x * 1.0, y * 1.0) for x in range(-37, 38, 2) for y in range(-25, 26, 2)]
+        self.assertCleared(cuts[0.1], grid, 3.0, "the stock over the plate")
+        ring = [p for p in grid if self.box_distance(p, -35, -20, 35, 20) >= 0.25]
+        self.assertCleared(cuts[-1.9], ring, 3.0, "the stock round the plate")
+        inner = [p for segment in cuts[-1.9] for p in segment]
+        self.assertEqual([p for p in inner if self.box_distance(p, -35, -20, 35, 20) < 3.2 - 0.02], [], "kept off the plate")
+        for z, most in ((0.1, 0.15), (-1.9, 0.01)):  # over the plate from the middle out: the first loop a slot
+            conventional, climb = self.taken_off(cuts[z], (b.x_min, b.y_min, b.x_max, b.y_max), 3.0)
+            self.assertLess(conventional, most * (conventional + climb), "climb milling at Z{}".format(z))
+
     def test_adaptive_floor_area_joined_keeps_its_holes(self):
         """A user's block with a slot: around the
         slot's floor, on its own level, the area had the two strips of the

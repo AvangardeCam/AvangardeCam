@@ -278,6 +278,12 @@ def step6():
         experimental = field(dialog, "AvangardeCamAdaptiveExperimental")
         check(not experimental.isChecked(), "the new planner is opt-in")
         experimental.setChecked(True)
+        pattern = field(dialog, "AvangardeCamAdaptivePattern")
+        check(pattern.currentData() == "adaptive", "the adaptive pattern by default")
+        pattern.setCurrentIndex(pattern.findData("offset"))
+        check(dialog.adaptive().pattern == "offset", "the offset pattern chosen")
+        # back to adaptive: offset clears all of the top, then the next clearing (step 7) would have nothing to cut
+        pattern.setCurrentIndex(pattern.findData("adaptive"))
         dialog.accept()
 
     modal(edit)
