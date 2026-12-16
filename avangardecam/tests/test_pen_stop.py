@@ -169,6 +169,14 @@ class TestPenStopZeroAndPlay(unittest.TestCase):
         self.assertEqual(tuple(line.position(stop.start_s + 1.0)), (50.0, 0.0, -6.0), "standing down at M0")
         self.assertEqual(lines[line.steps[first.first].line].split(" ", 1)[1], "TOOL CALL 99 Z S0")
         self.assertTrue(all(s.operation > 0 for s in line.steps[first.end :]))
+        from avangardecam.model import cycle_time
+
+        self.assertAlmostEqual(stop.duration_s, 30.0, msg="30 s to lay the part against the pen")
+        times = cycle_time.setup_time(prog.setups[0])
+        self.assertEqual(times.operations[0].label, "Pen stop T99 at X+")
+        self.assertAlmostEqual(times.operations[0].dwell_s, 30.0)
+        self.assertAlmostEqual(times.total_s, line.total_s, places=6, msg="Play as long as the cycle time")
+        self.assertAlmostEqual(times.total_s - cycle_time.setup_time(test_playback.program().setups[0]).total_s, first.duration_s, places=6)
         tools = dict(test_playback.TOOLS)
         tools[99] = model.tool(model.Pen())
         material = playback_stock.Material(line, test_playback.BOUNDS, tools, 80)

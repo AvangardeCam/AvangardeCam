@@ -377,7 +377,7 @@ wykończonej w Setup 1, nie surowej czapki trzymanej w szczękach Setup 1: końc
 ściany; okno mówi, gdzie stoi pen i co jest nie tak (surowy materiał przy końcówce, trzon za blisko czapki,
 za mało końcówki na ścianie, wyposażenie na drodze). Pen jest narysowany w 3D, na liście pod setupem ma
 oczko, raport Verify też go opisuje, a Play pokazuje go na początku: zjazd, postój na M0, odjazd w bok
-i w górę (pen nic nie zbiera). Pen liczy od zera, które jest aktywne przy eksporcie programu.
+i w górę (pen nic nie zbiera). Play i Cycle time liczą 30 s na włożenie detalu. Pen liczy od zera, które jest aktywne przy eksporcie programu.
 
 ---
 

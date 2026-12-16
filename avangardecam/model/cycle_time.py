@@ -10,6 +10,9 @@ makes (model.machine in full: the drilling cycle's pecks too).
 - a rapid move (FMAX): each axis at most its rapid traverse, the move as
   long as its slowest axis needs;
 - the dwell of a drilling cycle (Q211) at the bottom of each hole;
+- a setup's pen stop (nc.Setup.pen) first, as an entry of its own: the
+  pen called, its moves, and PEN_STOP_S for the operator to lay the part
+  against it (user 2026-12-16: 30 s), counted as a dwell;
 - a tool change (TOOL CALL) as long as the machine's tool change, the way
   up to the tool change height before it and down after it as rapid moves.
 
@@ -35,7 +38,9 @@ from typing import NamedTuple
 import numpy as np
 
 from avangardecam.model import nc
-from avangardecam.model.machine import RETRACT_Z_MM, TOOL_CHANGE_Z_MM, Machine, machine_segments
+from avangardecam.model.machine import RETRACT_Z_MM, TOOL_CHANGE_Z_MM, Machine, Segment, machine_segments
+
+PEN_STOP_S = 30.0  # the program stands at a pen stop's M0 while the part is laid against the pen
 
 
 @dataclass(frozen=True)
@@ -318,7 +323,36 @@ def setup_time(setup, times=BRIDGEPORT_V1000, retract_z=RETRACT_Z_MM, change_z=T
     the way of its head between two operations is not in the program, and
     in no time here)."""
     follower = Machine(retract_z, change_z, full=True, anew=anew)
-    return SetupTime(setup.label, tuple(operation_time(op, follower, times) for op in setup.operations))
+    ops = tuple(operation_time(op, follower, times) for op in setup.operations)
+    if setup.pen is not None and ops:
+        ops = (pen_time(setup.pen, times),) + ops
+    return SetupTime(setup.label, ops)
+
+
+def pen_label(pen):
+    return "Pen stop T{} at {}".format(pen.number, pen.side)
+
+
+def pen_segments(pen):
+    """The pen stop's moves (model.machine.Segment) and their feeds: down
+    to near_z fast, at its feed to the tip, then (after its M0) away at its
+    feed, up fast."""
+    over = (pen.x, pen.y, pen.safe_z)
+    near = (pen.x, pen.y, pen.near_z)
+    down = (pen.x, pen.y, pen.tip_z)
+    away = (pen.away_x, pen.away_y, pen.tip_z)
+    up = (pen.away_x, pen.away_y, pen.safe_z)
+    f = pen.feed_mm_min
+    found = [Segment(over, near, True), Segment(near, down, False, feed=f), Segment(down, away, False, feed=f), Segment(away, up, True)]  # fmt: skip
+    return found, [None, f, f, None]
+
+
+def pen_time(pen, times=BRIDGEPORT_V1000):
+    """The OperationTime of a pen stop: its moves, the tool change, PEN_STOP_S standing."""
+    found, feeds = pen_segments(pen)
+    took = segment_times(found, feeds, times)
+    feed_s = sum(t for t, f in zip(took, feeds) if f is not None)
+    return OperationTime(pen_label(pen), feed_s, sum(took) - feed_s, PEN_STOP_S, times.tool_change_s, "T{} Pen".format(pen.number))
 
 
 def program_time(program, times=BRIDGEPORT_V1000, retract_z=RETRACT_Z_MM, change_z=TOOL_CHANGE_Z_MM, anew=False):

@@ -21,7 +21,8 @@ tool where it is at any moment.
   and slowing down only in how long it takes);
 - a setup's pen stop (nc.Setup.pen) first, as its own entry
   (OperationSpan.pen): the pen called, down, the program standing at its
-  M0 (STOP, STOP_S), away, up; it cuts nothing (model.playback_stock);
+  M0 (STOP, STOP_S: the operator's time, as the cycle time has it), away,
+  up; it cuts nothing (model.playback_stock);
 - an operation on another zero point (model.tilted) keeps its segments
   counted from that one (OperationSpan.zero, Timeline.zero_of); the
   tool's tip, its axis and the path drawn are given in the preset's
@@ -37,7 +38,7 @@ from typing import NamedTuple, Optional
 import numpy as np
 
 from avangardecam.model import cycle_time, nc, tilted
-from avangardecam.model.machine import RETRACT_Z_MM, TOOL_CHANGE_Z_MM, Machine, Segment, machine_segments
+from avangardecam.model.machine import RETRACT_Z_MM, TOOL_CHANGE_Z_MM, Machine, machine_segments
 from avangardecam.model.verify import CHAMFER_ANGLE_DEG, DEFAULT_LENGTH, DRILL_ANGLE_DEG
 
 # how fast the player may play, times the machine (user, 2026-10-27: x0.1 to x100)
@@ -51,7 +52,7 @@ CHORD_ANGLE = math.radians(10.0)
 TOOL_CHANGE = "tool change"
 DWELL = "dwell"
 STOP = "stop"  # the program stopped for the operator (M0 of a pen stop)
-STOP_S = 3.0  # how long Play stands at it
+STOP_S = cycle_time.PEN_STOP_S  # how long Play stands at it, as the cycle time counts it
 PEN = -1  # the operation index a pen stop's lines are numbered under (post.heidenhain.PEN)
 
 _SAME = 1e-9
@@ -336,14 +337,8 @@ def _pen(pen, setup_index, lines_of, times, segments, starts, durations, steps, 
     """The pen stop's steps and its OperationSpan, from time 0: (the time
     after it, the program's line it ends on)."""
     tool = nc.Tool(pen.number, "Pen T{}".format(pen.number), pen.diameter_mm, 0.0, pen.feed_mm_min, pen.feed_mm_min)
-    over = (pen.x, pen.y, pen.safe_z)
-    near = (pen.x, pen.y, pen.near_z)
-    down = (pen.x, pen.y, pen.tip_z)
-    away = (pen.away_x, pen.away_y, pen.tip_z)
-    up = (pen.away_x, pen.away_y, pen.safe_z)
-    feed = pen.feed_mm_min
-    found = [Segment(over, near, True), Segment(near, down, False, feed=feed), Segment(down, away, False, feed=feed), Segment(away, up, True)]  # fmt: skip
-    took = cycle_time.segment_times(found, [None, feed, feed, None], times)
+    found, feeds = cycle_time.pen_segments(pen)
+    took = cycle_time.segment_times(found, feeds, times)
     index = len(operations)
     now, line = 0.0, None
 
@@ -363,7 +358,7 @@ def _pen(pen, setup_index, lines_of, times, segments, starts, durations, steps, 
         starts.append(now)
         durations.append(took[k])
         add(nc.RAPID if segment.rapid else nc.LINE, took[k], len(segments) - 1, 1, segment.feed, ("pen", what))
-    label = "Pen stop T{} at {}".format(pen.number, pen.side)
+    label = cycle_time.pen_label(pen)
     operations.append(OperationSpan(label, tool, 0, len(steps), 0.0, now, (), pen.zero, True))
     return now, line
 
