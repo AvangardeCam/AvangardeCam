@@ -121,6 +121,9 @@ class PenStop:
     away_y: float
     feed_mm_min: float
     side: str  # "X+", ...: the wall it touches
+    # the zero point it counts from when it is not the setup's preset: the
+    # one active when the program is made (model.frame.Frame, as Operation.zero)
+    zero: Optional[object] = None
 
 
 @dataclass(frozen=True)

@@ -376,7 +376,8 @@ wykończonej w Setup 1, nie surowej czapki trzymanej w szczękach Setup 1: końc
 (sama znajduje wysokość tuż pod nią), trzon ją mija. Wybierasz stronę (X+, X−, Y+, Y−) i miejsce wzdłuż
 ściany; okno mówi, gdzie stoi pen i co jest nie tak (surowy materiał przy końcówce, trzon za blisko czapki,
 za mało końcówki na ścianie, wyposażenie na drodze). Pen jest narysowany w 3D, na liście pod setupem ma
-oczko, raport Verify też go opisuje.
+oczko, raport Verify też go opisuje, a Play pokazuje go na początku: zjazd, postój na M0, odjazd w bok
+i w górę (pen nic nie zbiera). Pen liczy od zera, które jest aktywne przy eksporcie programu.
 
 ---
 

@@ -70,5 +70,12 @@ def prepare(job, post=None):
     except ValueError as e:  # a move the program cannot have, a cutting move without a feed
         raise ProjectError(str(e))
     tools = {t.number: t.tool for t in cam.project_tools(job)}
+    if setup.pen is not None:  # its shape in Play, against the fixture
+        from avangardecam.engine import pen_stop
+        from avangardecam.model import pen_stop as model_pen
+
+        stop = pen_stop.stop_of(job)
+        if stop is not None:
+            tools.setdefault(setup.pen.number, model_pen.tool(stop.pen))
     vertices, triangles = part_mesh(job)
     return Prepared(job.Label, timeline, tools, setup.stock, vertices, triangles, op_zero.start_mesh(job), machine.label)

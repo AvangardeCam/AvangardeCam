@@ -228,6 +228,61 @@ def step6():
     doc().undo()
     panel().refresh()
     check(stop_engine().stop_of(job()).side == "X+", "undo: X+ again")
+    from avangardecam import tool_library_path
+    from avangardecam.engine import geometry
+    from avangardecam.model import library, operations
+
+    body = cam().models(doc())[0]
+    top = max(
+        (f for f in body.Shape.Faces if f.findPlane() is not None and f.normalAt(0, 0).z > 0.99),
+        key=lambda f: (round(f.BoundBox.ZMax, 6), f.Area),
+    )
+    name = "Face{}".format(next(i for i, f in enumerate(body.Shape.Faces, start=1) if f.isSame(top)))
+    sketch = geometry.extract_boundary(doc(), [body], body, name)
+    variant = next(e for e in library.load(tool_library_path()) if e.number == 21 and e.workpiece_material == "RVS")
+    cam().add_contour(job(), sketch, operations.Contour(-1.0), cam().add_tool(job(), variant))
+    doc().recompute()
+    handlers().play()
+    later(2500, step6b)
+
+
+def play():
+    from avangardecam.ui import playback
+
+    return playback.window()
+
+
+@safe
+def step6b():
+    from avangardecam.model import playback as model_playback
+
+    window = play()
+    check(window is not None and window.isVisible(), "Play opens")
+    first = window.timeline.operations[0]
+    check(first.pen and window.list.topLevelItem(0).text(0).startswith("Pen stop T99 at X+"), "the pen first in Play's list: " + window.list.topLevelItem(0).text(0))
+    stop = next(s for s in window.timeline.steps if s.kind == model_playback.STOP)
+    window.seek(stop.start_s + 1.0)
+    QtWidgets.QApplication.processEvents()
+    check(window.current_line().endswith("M0"), "standing at M0: " + window.current_line())
+    check(window.tool_label.text().startswith("T99 "), "the pen in the spindle: " + window.tool_label.text())
+    whole = window.material.volume()
+    window.seek(first.end_s)
+    check(abs(window.material.volume() - whole) < 1e-6, "the pen cut nothing")
+    window.seek(stop.start_s + 1.0)
+    QtWidgets.QApplication.processEvents()
+    window.view.set_direction("isometric")
+    QtWidgets.QApplication.processEvents()
+    path = os.path.join(OUT, "pen_stop_play.png")
+    window.grab().save(path)
+    log("screenshot", path)
+    window.seek(window.timeline.total_s)
+    check(window.material.volume() < whole - 1.0, "the contour after it cuts")
+    window.close()
+    later(600, step6c)
+
+
+@safe
+def step6c():
     menu_action(right_click(entry()), "AvangardeCamDeletePen").trigger()
     later(400, step7)
 

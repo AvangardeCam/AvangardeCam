@@ -130,6 +130,53 @@ class TestPenStopPost(unittest.TestCase):
             soraluce.write(test_post.program(replace(test_post.setup(1, test_post.contour(test_post.MILL_12)), pen=PEN)))
 
 
+class TestPenStopZeroAndPlay(unittest.TestCase):
+    def test_on_the_zero_point_active(self):
+        """Counted from another zero point than the preset (the one active
+        when the program is made): shifted there first."""
+        from avangardecam.model.frame import Frame
+
+        shifted = replace(PEN, zero=Frame((10.0, 0.0, -5.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
+        only = replace(test_post.setup(1, test_post.contour(test_post.MILL_12)), pen=shifted)
+        text = test_post.blocks(heidenhain.write(test_post.program(only)))
+        call = text.index("TOOL CALL 99 Z S0")
+        self.assertEqual(text[call - 6 : call - 2], ["CYCL DEF 7.0 NULPUNT", "CYCL DEF 7.1  X+10.", "CYCL DEF 7.2  Y+0.", "CYCL DEF 7.3  Z-5."])
+        self.assertIn("CYCL DEF 7.1  X+0.", text[call:], "back on the preset for the contour")
+        turned = replace(PEN, zero=Frame((0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
+        with self.assertRaises(ValueError):
+            heidenhain.write(test_post.program(replace(only, pen=turned)))
+
+    def test_played(self):
+        """Play: the pen first, its own entry, standing at M0 on its line;
+        it cuts nothing though it comes down through the stock's corner."""
+        from avangardecam.model import playback, playback_stock
+        from avangardecam.tests import test_playback
+
+        prog = test_playback.program()
+        pen = replace(PEN, x=50.0, tip_z=-6.0, near_z=2.0, away_x=70.0)
+        prog = replace(prog, setups=(replace(prog.setups[0], pen=pen),))
+        lines, lines_of = heidenhain.numbered(prog)
+        line = playback.timeline(prog.setups[0], 0, lines, lines_of)
+        first = line.operations[0]
+        self.assertTrue(first.pen)
+        self.assertEqual(first.label, "Pen stop T99 at X+")
+        self.assertEqual([o.label for o in line.operations[1:]], ["Contour", "Drilling", "Thread"])
+        kinds = [s.kind for s in line.steps[first.first : first.end]]
+        self.assertEqual(kinds, [playback.TOOL_CHANGE, nc.RAPID, nc.LINE, playback.STOP, nc.LINE, nc.RAPID])
+        stop = line.steps[first.first + 3]
+        self.assertEqual(lines[stop.line].split(" ", 1)[1], "M0")
+        self.assertAlmostEqual(stop.duration_s, playback.STOP_S)
+        self.assertEqual(tuple(line.position(stop.start_s + 1.0)), (50.0, 0.0, -6.0), "standing down at M0")
+        self.assertEqual(lines[line.steps[first.first].line].split(" ", 1)[1], "TOOL CALL 99 Z S0")
+        self.assertTrue(all(s.operation > 0 for s in line.steps[first.end :]))
+        tools = dict(test_playback.TOOLS)
+        tools[99] = model.tool(model.Pen())
+        material = playback_stock.Material(line, test_playback.BOUNDS, tools, 80)
+        whole = material.volume()
+        self.assertAlmostEqual(float(material.cut_to(first.end_s).volume()), float(whole), delta=1e-6)
+        self.assertLess(float(material.cut_to(line.total_s).volume()), float(whole), "the operations after it cut")
+
+
 @unittest.skipIf(FreeCAD is None, "needs FreeCAD")
 class TestPenStopEngine(unittest.TestCase):
     """A plate 100 x 60 x 15 in its second setup (turned over): the stock
@@ -155,7 +202,12 @@ class TestPenStopEngine(unittest.TestCase):
         points, faces = left.tessellate(0.01)
         mesh = start_stock.Mesh(np.array([(p.x, p.y, p.z) for p in points], float), np.array(faces, np.int64))
         self._material = soft_jaws.material
-        soft_jaws.material = lambda job: mesh
+
+        def material(job):  # in the active zero point's coordinates (only shifted here)
+            base = cam.zero(job).Base
+            return mesh._replace(vertices=mesh.vertices - np.array([base.x, base.y, base.z]))
+
+        soft_jaws.material = material
 
     def tearDown(self):
         from avangardecam.engine import soft_jaws
@@ -180,6 +232,21 @@ class TestPenStopEngine(unittest.TestCase):
         self.assertEqual(self.engine.crashes(self.job, None), [], "no fixture: nothing to run into")
         self.engine.set_stop(self.job, None)
         self.assertIsNone(self.cam.nc_program(self.doc, "Pen").setups[0].pen)
+
+    def test_on_the_active_zero_point(self):
+        """The zero point moved (another one active): the pen counts from it,
+        shifted there from the preset in the program."""
+        from avangardecam.engine import move_zero
+
+        self.engine.set_stop(self.job, model.PenStop())
+        move_zero.move(self.job, (20.0, 10.0, 0.0))
+        found = self.engine.placement(self.job)
+        self.assertEqual(found.problems, ())
+        self.assertAlmostEqual(found.x, 40.0, places=6)
+        self.assertAlmostEqual(found.y, -10.0, places=6)
+        pen = self.engine.nc_pen(self.job)
+        self.assertEqual(tuple(round(v, 6) for v in pen.zero.origin), (20.0, 10.0, 0.0))
+        self.assertAlmostEqual(pen.x + pen.zero.origin[0], 60.0, places=6, msg="where it stood on the preset")
 
     def test_into_the_vise(self):
         """The pen at Y+ comes down where the jaw stands: it runs into it."""

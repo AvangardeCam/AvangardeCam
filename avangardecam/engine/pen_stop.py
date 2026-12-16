@@ -217,18 +217,20 @@ def crashes(job, machine, stop=None):
 
 
 def nc_pen(job):
-    """The setup's pen stop for the program (model.nc.PenStop), None without one."""
+    """The setup's pen stop for the program (model.nc.PenStop), None without
+    one. It counts from the zero point active when the program is made (the
+    one the Job's coordinates are in; user 2026-12-16): its zero is that
+    one as the setup's default zero point (the preset) sees it, None on it."""
     from avangardecam.engine import op_zero
 
     stop = stop_of(job)
     if stop is None:
         return None
-    if not op_zero.one_zero(job):
-        raise ProjectError("{}: a pen stop in a setup whose operations count from more than one zero point is not written yet.".format(job.Label))  # fmt: skip
+    zero = None if op_zero.at_default(job) else op_zero.from_default(job)
     found = placement(job, stop)
     if found is None:
         raise ProjectError("{}: the part has no wall at {} for the pen stop.".format(job.Label, stop.side))
     return model_nc.PenStop(
         stop.pen.number, stop.pen.tip_diameter_mm, found.x, found.y, found.tip_z, found.near_z, found.safe_z,
-        found.away[0], found.away[1], stop.feed_mm_min, stop.side,
+        found.away[0], found.away[1], stop.feed_mm_min, stop.side, zero,
     )  # fmt: skip

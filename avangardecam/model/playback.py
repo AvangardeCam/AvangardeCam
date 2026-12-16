@@ -19,6 +19,9 @@ tool where it is at any moment.
   nothing in the program);
 - within a segment the tool moves evenly over its time (the speeding up
   and slowing down only in how long it takes);
+- a setup's pen stop (nc.Setup.pen) first, as its own entry
+  (OperationSpan.pen): the pen called, down, the program standing at its
+  M0 (STOP, STOP_S), away, up; it cuts nothing (model.playback_stock);
 - an operation on another zero point (model.tilted) keeps its segments
   counted from that one (OperationSpan.zero, Timeline.zero_of); the
   tool's tip, its axis and the path drawn are given in the preset's
@@ -34,7 +37,7 @@ from typing import NamedTuple, Optional
 import numpy as np
 
 from avangardecam.model import cycle_time, nc, tilted
-from avangardecam.model.machine import RETRACT_Z_MM, TOOL_CHANGE_Z_MM, Machine, machine_segments
+from avangardecam.model.machine import RETRACT_Z_MM, TOOL_CHANGE_Z_MM, Machine, Segment, machine_segments
 from avangardecam.model.verify import CHAMFER_ANGLE_DEG, DEFAULT_LENGTH, DRILL_ANGLE_DEG
 
 # how fast the player may play, times the machine (user, 2026-10-27: x0.1 to x100)
@@ -47,6 +50,9 @@ CHORD_ANGLE = math.radians(10.0)
 # kinds of a step besides the moves (nc.RAPID, nc.LINE, nc.ARC)
 TOOL_CHANGE = "tool change"
 DWELL = "dwell"
+STOP = "stop"  # the program stopped for the operator (M0 of a pen stop)
+STOP_S = 3.0  # how long Play stands at it
+PEN = -1  # the operation index a pen stop's lines are numbered under (post.heidenhain.PEN)
 
 _SAME = 1e-9
 
@@ -78,6 +84,7 @@ class OperationSpan(NamedTuple):
     end_s: float
     notes: tuple  # the radius compensation's (model.machine)
     zero: Optional[object] = None  # the zero point it counts from (nc.Operation.zero), None: the preset
+    pen: bool = False  # the setup's pen stop: it cuts nothing
 
     @property
     def duration_s(self):
@@ -275,6 +282,9 @@ def timeline(setup, setup_index=0, lines=(), lines_of=None, times=cycle_time.BRI
     now = 0.0
     line = None
     previous_tool = None
+    if setup.pen is not None and setup.operations:
+        now, line = _pen(setup.pen, setup_index, lines_of, times, segments, starts, durations, steps, operations)
+        previous_tool = operations[-1].tool
     for index, op in enumerate(setup.operations):
         elements = follower.elements(op)
         changed = follower.changed
@@ -293,7 +303,7 @@ def timeline(setup, setup_index=0, lines=(), lines_of=None, times=cycle_time.BRI
             nonlocal now, line
             if source is not None and (setup_index, index) + source in lines_of:
                 line = lines_of[(setup_index, index) + source]
-            steps.append(Step(kind, index, tool, now, duration, first, count, feed, line))
+            steps.append(Step(kind, len(operations), tool, now, duration, first, count, feed, line))
             now += duration
 
         change_pending = changed
@@ -320,6 +330,42 @@ def timeline(setup, setup_index=0, lines=(), lines_of=None, times=cycle_time.BRI
         operations.append(OperationSpan(op.label, op.tool, first_step, len(steps), start, now, tuple(notes), op.zero))
         previous_tool = op.tool
     return Timeline(segments, starts, durations, steps, operations, list(lines))
+
+
+def _pen(pen, setup_index, lines_of, times, segments, starts, durations, steps, operations):
+    """The pen stop's steps and its OperationSpan, from time 0: (the time
+    after it, the program's line it ends on)."""
+    tool = nc.Tool(pen.number, "Pen T{}".format(pen.number), pen.diameter_mm, 0.0, pen.feed_mm_min, pen.feed_mm_min)
+    over = (pen.x, pen.y, pen.safe_z)
+    near = (pen.x, pen.y, pen.near_z)
+    down = (pen.x, pen.y, pen.tip_z)
+    away = (pen.away_x, pen.away_y, pen.tip_z)
+    up = (pen.away_x, pen.away_y, pen.safe_z)
+    feed = pen.feed_mm_min
+    found = [Segment(over, near, True), Segment(near, down, False, feed=feed), Segment(down, away, False, feed=feed), Segment(away, up, True)]  # fmt: skip
+    took = cycle_time.segment_times(found, [None, feed, feed, None], times)
+    index = len(operations)
+    now, line = 0.0, None
+
+    def add(kind, duration, first, count, feed, source):
+        nonlocal now, line
+        key = (setup_index, PEN) + source
+        if key in lines_of:
+            line = lines_of[key]
+        steps.append(Step(kind, index, tool, now, duration, first, count, feed, line))
+        now += duration
+
+    add(TOOL_CHANGE, times.tool_change_s, len(segments), 0, None, ("call",))
+    for k, (segment, what) in enumerate(zip(found, ("near", "down", "away", "up"))):
+        if what == "away":
+            add(STOP, STOP_S, len(segments), 0, None, ("pen", "stop"))
+        segments.append(segment)
+        starts.append(now)
+        durations.append(took[k])
+        add(nc.RAPID if segment.rapid else nc.LINE, took[k], len(segments) - 1, 1, segment.feed, ("pen", what))
+    label = "Pen stop T{} at {}".format(pen.number, pen.side)
+    operations.append(OperationSpan(label, tool, 0, len(steps), 0.0, now, (), pen.zero, True))
+    return now, line
 
 
 def operation_polyline(line, operation):

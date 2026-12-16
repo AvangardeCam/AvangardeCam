@@ -373,7 +373,9 @@ the pen goes away sideways and only then up. The pen touches the wall finished i
 cap that Setup 1 held in its jaws: its tip goes in under the cap (found: just under it), its shank passes
 it. Choose the side (X+, X−, Y+, Y−) and where along the wall; the window says where the pen stands and
 what is wrong (raw material at the tip, the shank too near the cap, too little of the tip on the wall, the
-fixture in its way). It is drawn in 3D and listed under the setup with an eye; Verify reports it too.
+fixture in its way). It is drawn in 3D and listed under the setup with an eye; Verify reports it too, and
+Play shows it first: the pen down, standing at M0, away and up (it cuts nothing). The pen counts from the
+zero point that is active when you export the program.
 
 ---
 

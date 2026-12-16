@@ -12,6 +12,9 @@ tool is on is cut up to where it is. Going back starts again from the last
 copy of the stock kept before that time: one every SNAPSHOT_SEGMENTS
 segments (and at the start), so going back never cuts more than that.
 
+A pen stop's moves (model.playback OperationSpan.pen) cut nothing: the
+part is laid in after the pen is down.
+
 All the moves of one tool are cut at once (stocklab.cut_lines, arcs as
 chords as the stock model's simulate makes them), rapid moves too; what
 the machine runs into is found on the way (model.crashes: a rapid move
@@ -122,6 +125,8 @@ class Material:
         self._shanks = {}
         for step in timeline.steps:
             number = step.tool.number
+            if timeline.operations[step.operation].pen:
+                continue
             if number not in self._shapes:
                 tool = tools.get(number)
                 self._shapes[number] = stock_tool(tool) if tool is not None else stock_tools.flat_end_mill(step.tool.diameter_mm, 3.0 * step.tool.diameter_mm)
@@ -129,9 +134,11 @@ class Material:
         # what the machine ran into: (kind, segment) -> mm3 taken (the most
         # found: a segment cut in pieces finds it in one of them), in the order found
         self.crashes = {}
-        # the tool of each segment (its zero point: timeline.zero_of)
+        # the tool of each segment (its zero point: timeline.zero_of), None: it cuts nothing
         self._tool_of = [None] * len(timeline.segments)
         for step in timeline.steps:
+            if timeline.operations[step.operation].pen:
+                continue
             for k in range(step.first, step.first + step.count):
                 self._tool_of[k] = step.tool.number
         self._every = max(int(snapshot_segments), 1)
@@ -217,7 +224,10 @@ class Material:
                 b = min((t1 - start) / duration, 1.0)
             else:
                 a, b = (0.0, 1.0) if start >= t0 - _SAME else (1.0, 1.0)
-            if b > a + _SAME:
+            if b > a + _SAME and self._tool_of[i] is None:  # the pen: nothing cut
+                self._flush(pending, tool, first_pending, zero)
+                pending, weight, tool = [], 0, None
+            elif b > a + _SAME:
                 number = self._tool_of[i]
                 if (number != tool or line.zero_of[i] is not zero) and pending:
                     self._flush(pending, tool, first_pending, zero)

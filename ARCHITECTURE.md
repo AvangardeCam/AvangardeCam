@@ -179,6 +179,10 @@ wall finished in the setup before, under the raw cap: the setup's material (`eng
 and its finished part (the Job's clones) as their reach outward in 0.5 mm bands in the pen's width
 (`model.soft_jaws.mesh_bands`), the tip's height found under the cap (`model.pen_stop.place`), the
 wall exact from the part's shape; its way checked against the fixture (`model.fixture_crashes.into`).
+It counts from the zero point active when the program is made (`nc.PenStop.zero`, a datum shift like an
+operation's). Play has it first as its own entry (`model.playback` `OperationSpan.pen`, standing at its
+M0 for `STOP_S`), drawn as the pen (`model.pen_stop.tool`), checked against the fixture, cutting nothing
+(`model.playback_stock`).
 The fixture can be turned off (kept, neither drawn nor checked) and the machine's table turned on
 under it (off at first). While the fixture is on, Verify and Play check the tool against its boxes
 and the table's (`model/engine/ui fixture_crashes.py`): every move, rapid or cutting, with the

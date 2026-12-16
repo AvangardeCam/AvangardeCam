@@ -35,6 +35,7 @@ from avangardecam.model import nc
 from avangardecam.model import op_zero
 
 EXTENSION = ".H"
+PEN = -1  # the operation index a setup's pen stop is numbered under (numbered)
 ENCODING = "iso-8859-1"
 NEWLINE = "\r\n"
 
@@ -231,6 +232,7 @@ class _Writer:
                 )
             first = False
             if setup.pen is not None:
+                self.where = (setup_index, PEN)
                 self._pen(setup.pen, order)
             for op_index, op in enumerate(setup.operations):
                 self.where = (setup_index, op_index)
@@ -267,26 +269,39 @@ class _Writer:
         return order
 
     def _pen(self, pen, order):
-        """The pen stop before the setup's operations (model.pen_stop)."""
+        """The pen stop before the setup's operations (model.pen_stop), on
+        the zero point it counts from (a datum shift when it is not the
+        preset). Its blocks numbered as ("pen", what) of the setup's PEN."""
         self._from()
         if self.tool is not None:
             self.add(*self.machine.tool_end)
+            self.tool = None
+        self._datum(pen.zero, lift=False, label="The pen stop")
         called = len([b for b in self.blocks if b.startswith("TOOL CALL ")])
         later = [n for n in order[called + 1 :] if n != pen.number]
         self.add(
             "*- Aanslag pen T{}: product tegen de pen leggen ({})".format(pen.number, pen.side),
             "  *- Pen - TOOL#: {} - Diameter: Ø{}".format(pen.number, number(pen.diameter_mm)),
-            "TOOL CALL {} Z S0".format(pen.number),
-            "TOOL DEF {}".format(later[0] if later else order[0]),
-            "L Z{} R0 FMAX M5 M9".format(number(pen.safe_z)),
-            "L X{} Y{} R0 FMAX".format(number(pen.x), number(pen.y)),
-            "L Z{} R0 FMAX".format(number(pen.near_z)),
-            "L Z{} R0 F{}".format(number(pen.tip_z), plain(pen.feed_mm_min)),
-            "*- Product tegen de pen, START",
-            "M0",
-            "L X{} Y{} R0 F{}".format(number(pen.away_x), number(pen.away_y), plain(pen.feed_mm_min)),
-            "L Z{} R0 FMAX".format(number(pen.safe_z)),
         )
+        self._from("call")
+        self.add("TOOL CALL {} Z S0".format(pen.number))
+        self._from()
+        self.add("TOOL DEF {}".format(later[0] if later else order[0]), "L Z{} R0 FMAX M5 M9".format(number(pen.safe_z)))
+        for what, block in (
+            ("over", "L X{} Y{} R0 FMAX".format(number(pen.x), number(pen.y))),
+            ("near", "L Z{} R0 FMAX".format(number(pen.near_z))),
+            ("down", "L Z{} R0 F{}".format(number(pen.tip_z), plain(pen.feed_mm_min))),
+            (None, "*- Product tegen de pen, START"),
+            ("stop", "M0"),
+            ("away", "L X{} Y{} R0 F{}".format(number(pen.away_x), number(pen.away_y), plain(pen.feed_mm_min))),
+            ("up", "L Z{} R0 FMAX".format(number(pen.safe_z))),
+        ):
+            if what is None:
+                self._from()
+            else:
+                self._from("pen", what)
+            self.add(block)
+        self._from()
         self.tool = None  # the next operation calls its tool
         self.spindle_on = False
         self.feeds = None

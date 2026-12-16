@@ -251,6 +251,17 @@ def moves(placement):
     return ((over, near, False), (near, down, True), (down, away, True), (away, up, False))
 
 
+def tool(pen):
+    """The pen as a tool (model.tools.Tool) for Play: its tip the cutting
+    part, its shank above it (it cuts nothing: model.playback marks it)."""
+    from avangardecam.model.tools import Tool
+
+    return Tool(
+        "Pen T{}".format(pen.number), "Endmill", pen.tip_diameter_mm, cutting_length_mm=pen.tip_length_mm,
+        length_mm=pen.tip_length_mm + pen.shank_length_mm, shank_diameter_mm=pen.shank_diameter_mm,
+    )  # fmt: skip
+
+
 def describe(stop, placement):
     """One line for the user."""
     if placement is None:
