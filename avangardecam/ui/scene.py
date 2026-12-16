@@ -51,6 +51,10 @@ _FRAME_NAME = "AvangardeCamSetupFrame"
 # the transform goes before this node of a view's scene: the lights stay
 _FRAME_BEFORE = "EditingRoot"
 _CUTTING = ("G1", "G2", "G3", "G01", "G02", "G03")
+# drilling cycles: drawn as the holes they drill (the drill's circle at the
+# top and at the bottom)
+_DRILL_CYCLES = ("G73", "G81", "G82", "G83", "G85")
+_DRILL_CIRCLE_POINTS = 48
 # arcs drawn as lines this close to them, mm
 _DEFLECTION_MM = 0.01
 
@@ -201,15 +205,38 @@ def style_sketch(sketch):
         root.insertChild(node, 0)
 
 
-def _cutting_lines(path):
-    """The cutting moves (G1, G2, G3) of a path as polylines of points."""
+def _drill_lines(x, y, top, bottom, diameter):
+    """A drilled hole: the line down the drill's axis and the drill's circle
+    at the top and at the bottom; seen from above a line down is a dot."""
+    import math
+
+    lines = [[FreeCAD.Vector(x, y, top), FreeCAD.Vector(x, y, bottom)]]
+    radius = diameter / 2.0
+    if radius > 0:
+        for z in (top, bottom):
+            lines.append(
+                [
+                    FreeCAD.Vector(x + radius * math.cos(a), y + radius * math.sin(a), z)
+                    for a in (2.0 * math.pi * i / _DRILL_CIRCLE_POINTS for i in range(_DRILL_CIRCLE_POINTS + 1))
+                ]
+            )
+    return lines
+
+
+def _cutting_lines(path, tool_diameter=0.0):
+    """The cutting moves (G1, G2, G3) of a path as polylines of points; a
+    drilling cycle as the hole it drills (_drill_lines)."""
     import Path
 
     lines, at = [], FreeCAD.Vector()
     for command in path.Commands:
         params = command.Parameters
         end = FreeCAD.Vector(params.get("X", at.x), params.get("Y", at.y), params.get("Z", at.z))
-        if command.Name in _CUTTING:
+        if command.Name in _DRILL_CYCLES:
+            top = params.get("R", at.z)
+            lines.extend(_drill_lines(end.x, end.y, top, end.z, tool_diameter))
+            end = FreeCAD.Vector(end.x, end.y, max(top, at.z))  # G98: back up where it came from
+        elif command.Name in _CUTTING:
             edge = Path.Geom.edgeForCmd(command, at)
             if edge is not None:
                 points = edge.discretize(Deflection=_DEFLECTION_MM)
@@ -259,6 +286,15 @@ def _lines_node(name, lines, color, width, depth_test=True):
     return group
 
 
+def _tool_diameter(op):
+    """The diameter of op's tool, mm; 0 when it has none."""
+    try:
+        diameter = op.ToolController.Tool.Diameter
+        return float(getattr(diameter, "Value", diameter))
+    except (AttributeError, TypeError, ValueError):
+        return 0.0
+
+
 def _draw_highlight(op, drawing):
     """op's cutting moves red and wide over its path, seen through the part
     (a contour lies under the face it follows)."""
@@ -266,7 +302,7 @@ def _draw_highlight(op, drawing):
     if drawing is not None:
         lines = [points for kind, points in drawing if kind == cam.DRAW_FEED]
     else:
-        lines = _cutting_lines(op.Path) if op.Path is not None else []
+        lines = _cutting_lines(op.Path, _tool_diameter(op)) if op.Path is not None else []
     if lines:
         vo.RootNode.addChild(_lines_node(_HIGHLIGHT_NAME, lines, PATH_HIGHLIGHT_COLOR, PATH_HIGHLIGHT_WIDTH, False))
 

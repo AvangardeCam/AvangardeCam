@@ -403,7 +403,15 @@ def step11():
     handlers()._select("operation", op.Name)
     QtWidgets.QApplication.processEvents()
     check(rows().get("Holes") == "2: Ø4.5 → Ø4.5", "reopened: the details of the drilling")
-    shot("05_reopened")
+    root = op.ViewObject.RootNode
+    red = [root.getChild(i) for i in range(root.getNumChildren()) if root.getChild(i).getName() == "AvangardeCamPathHighlight"]
+    lines = list(red[0].getChild(red[0].getNumChildren() - 1).numVertices.getValues()) if red else []
+    # each hole: the line down the axis and the drill's circle at the top and the bottom
+    check(lines == [2, 49, 49] * 2, "selected: its holes drawn red {}".format(lines))
+    FreeCADGui.ActiveDocument.ActiveView.redraw()
+    for _ in range(5):
+        QtWidgets.QApplication.processEvents()
+    shot("05_reopened", True)
 
     def edit(dialog):
         check(dialog.windowTitle() == "Edit " + op.Label, "Edit opens the Drilling window: {}".format(dialog.windowTitle()))
