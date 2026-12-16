@@ -11,7 +11,9 @@ is worked out once (a Piece). The moves between are the shop's:
   2 mm above where the tool cut the area before (or where its material
   starts), with the Z feed to there, then into a closed area on a helix
   in half turns (one more turn at the level clears its middle), or
-  straight down beside the stock into an open one;
+  straight down beside the stock into an open one; with straight entry
+  (Adaptive.entry) straight down where the helix would be, then along to
+  its start;
 - over cleared floor rapid, lift_mm above the level; over uncut material
   up to the safe height; after each area up to the safe height.
 """
@@ -110,9 +112,14 @@ class _Moves:
             self.rapid(x, y)
         self.rapid(z=min(self.safe_z, above + SAFETY_MM, self.z))
 
-    def piece(self, piece, level, above, helix_angle_deg):
+    def piece(self, piece, level, above, helix_angle_deg, straight=False):
         radius = helix_radius(piece)
-        if radius > 0.0:
+        if radius > 0.0 and straight:
+            centre = piece.helix
+            self.over(centre[0], centre[1], above)
+            self.line(self.x, self.y, level, self.feed_z)
+            self.line(centre[0] + radius, centre[1], level, self.feed_xy)
+        elif radius > 0.0:
             centre = piece.helix
             self.over(centre[0] + radius, centre[1], above)
             self.line(self.x, self.y, above, self.feed_z)
@@ -141,9 +148,10 @@ class _Moves:
         self.rapid(z=self.safe_z)
 
 
-def moves(pieces, safe_z, lift_mm, helix_angle_deg, feed_z_mm_min, feed_xy_mm_min, approach_z=None):
+def moves(pieces, safe_z, lift_mm, helix_angle_deg, feed_z_mm_min, feed_xy_mm_min, approach_z=None, straight=False):
     """The tool's moves of an adaptive clearing (nc.Move): each Z level of
-    the pieces from the top, each piece cut on it in their order.
+    the pieces from the top, each piece cut on it in their order; straight:
+    into a closed area straight down in Z, not on a helix.
 
     safe_z: 2 mm above the stock; approach_z: where the tool comes down to
     over its first start (Z+20, or the safe height when higher)."""
@@ -156,5 +164,5 @@ def moves(pieces, safe_z, lift_mm, helix_angle_deg, feed_z_mm_min, feed_xy_mm_mi
                 continue
             i = piece.levels.index(level)
             above = piece.top if i == 0 else piece.levels[i - 1]
-            tool.piece(piece, level, above, helix_angle_deg)
+            tool.piece(piece, level, above, helix_angle_deg, straight)
     return tuple(tool.result)

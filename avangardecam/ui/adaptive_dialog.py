@@ -188,6 +188,17 @@ class AdaptiveFields(QtCore.QObject):
         self.pattern.setCurrentIndex(self.pattern.findData(adaptive.pattern))
         self.pattern.currentIndexChanged.connect(lambda *_args: self.typed.emit())
         form.addRow(tr("Pattern") + ":", self.pattern)
+        self.entry = QtWidgets.QComboBox()
+        self.entry.setObjectName("AvangardeCamAdaptiveEntry")
+        self.entry.addItem(tr("Helix"), model_operations.ENTRY_HELIX)
+        self.entry.addItem(tr("Straight down in Z"), model_operations.ENTRY_STRAIGHT)
+        self.entry.setToolTip(
+            tr("How the tool goes down into a closed area: on a helix, or straight down in Z "
+               "(e.g. a floor finished a few tenths deep)")
+        )
+        self.entry.setCurrentIndex(self.entry.findData(adaptive.entry))
+        self.entry.currentIndexChanged.connect(self._entry_changed)
+        form.addRow(tr("Entry") + ":", self.entry)
         self.step_over = QtWidgets.QDoubleSpinBox()
         self.step_over.setObjectName("AvangardeCamAdaptiveStepOver")
         self.step_over.setRange(1.0, 100.0)
@@ -227,6 +238,7 @@ class AdaptiveFields(QtCore.QObject):
         self.helix.setToolTip(tr("Of the helix the tool goes down on into a closed area"))
         self.helix.valueChanged.connect(lambda *_args: self.typed.emit())
         advanced.addRow(tr("Helix angle") + ":", self.helix)
+        self.helix.setEnabled(adaptive.entry == model_operations.ENTRY_HELIX)
         for row in _ADVANCED:
             add(advanced, *row)
         self.finishing = QtWidgets.QCheckBox(tr("Finishing pass along the walls"))
@@ -251,6 +263,10 @@ class AdaptiveFields(QtCore.QObject):
             box.blockSignals(True)
             box.setProperty("rawValue", self.stock_top)
             box.blockSignals(False)
+        self.typed.emit()
+
+    def _entry_changed(self, *_args):
+        self.helix.setEnabled(self.entry.currentData() == model_operations.ENTRY_HELIX)
         self.typed.emit()
 
     def _show_advanced(self, shown):
@@ -282,6 +298,7 @@ class AdaptiveFields(QtCore.QObject):
         return model_operations.Adaptive(
             step_over_percent=self.step_over.value(),
             pattern=self.pattern.currentData(),
+            entry=self.entry.currentData(),
             helix_angle_deg=self.helix.value(),
             finishing_pass=self.finishing.isChecked(),
             experimental_adaptive=self.experimental.isChecked(),
@@ -320,6 +337,10 @@ class AdaptiveFields(QtCore.QObject):
         self.pattern.blockSignals(True)
         self.pattern.setCurrentIndex(self.pattern.findData(adaptive.pattern))
         self.pattern.blockSignals(False)
+        self.entry.blockSignals(True)
+        self.entry.setCurrentIndex(self.entry.findData(adaptive.entry))
+        self.entry.blockSignals(False)
+        self.helix.setEnabled(adaptive.entry == model_operations.ENTRY_HELIX)
 
 
 class AdaptiveDialog(QtWidgets.QDialog):
@@ -370,7 +391,7 @@ class AdaptiveDialog(QtWidgets.QDialog):
         self.levels.setWordWrap(True)
         form.addRow(tr("Z levels") + ":", self.levels)
 
-        manual_text = tr("Clears the stock from Start Z (the top of the stock when ticked) down to Z-Depth, its last level (the Z of the program), with an even load: a small step over, deep cuts. The Z steps go down from Start Z; a level on each flat floor of the model from Start Z down, where only around that floor is cleared (the rest on the next Z step), a floor above Start Z left as it is; the model is never cut. Picked floors: only their area, the tool centre up to their edges. Into a closed area on a helix, else in from beside the stock; over cleared floor rapid just above the level.")  # fmt: skip
+        manual_text = tr("Clears the stock from Start Z (the top of the stock when ticked) down to Z-Depth, its last level (the Z of the program), with an even load: a small step over, deep cuts. The Z steps go down from Start Z; a level on each flat floor of the model from Start Z down, where only around that floor is cleared (the rest on the next Z step), a floor above Start Z left as it is; the model is never cut. Picked floors: only their area, the tool centre up to their edges. Into a closed area on a helix (or straight down in Z, Entry), else in from beside the stock; over cleared floor rapid just above the level.")  # fmt: skip
         self.message = QtWidgets.QLabel()
         self.message.setObjectName("AvangardeCamAdaptiveMessage")
         self.message.setWordWrap(True)

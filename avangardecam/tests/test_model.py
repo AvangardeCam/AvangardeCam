@@ -609,6 +609,23 @@ class TestClearing(unittest.TestCase):
         self.assertEqual(_xyz(moves[-2]), (nc.LINE, 1, 1, -2, 200))
         self.assertEqual(_xyz(moves[-1]), (nc.RAPID, 1, 1, 3, None))
 
+    def test_moves_straight_down(self):
+        """Straight entry (the user, 2026-12-16: a floor finished 0.2 mm deep
+        needs no helix): straight down in Z where the helix would be, with
+        the Z feed, then along to its start with the XY feed; no arcs."""
+        piece = clearing.Piece((-2.0,), 0.0, (0.0, 0.0), (3.01, 0.0), ((clearing.CUT, ((1.0, 1.0),)),))
+        moves = clearing.moves([piece], 3.0, 0.5, 5.0, 100, 200, straight=True)
+        R, L = nc.RAPID, nc.LINE
+        self.assertEqual(
+            [_xyz(m) for m in moves],
+            [(R, 0, 0, 20, None), (R, 0, 0, 2, None), (L, 0, 0, -2, 100), (L, 3, 0, -2, 200), (L, 1, 1, -2, 200), (R, 1, 1, 3, None)],
+        )  # fmt: skip
+        adaptive = operations.Adaptive(-2.0, entry=operations.ENTRY_STRAIGHT)
+        self.assertEqual(operations.from_json(operations.to_json(adaptive)), adaptive)
+        self.assertNotIn("entry", operations.to_json(operations.Adaptive(-2.0)), "the helix: readable by earlier versions")
+        with self.assertRaises(ValueError):
+            operations.Adaptive(-2.0, entry="ramp").validate()
+
 
 class TestThreads(unittest.TestCase):
     def test_suggested_major(self):

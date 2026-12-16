@@ -433,6 +433,9 @@ LIFT_MM = 0.5  # adaptive clearing: rapid moves over cleared floor (the user's c
 PATTERN_ADAPTIVE = "adaptive"  # libarea's adaptive paths (FreeCAD)
 PATTERN_OFFSET = "offset"  # loops parallel to the walls (engine.adaptive_offset)
 PATTERNS = (PATTERN_ADAPTIVE, PATTERN_OFFSET)
+ENTRY_HELIX = "helix"  # down into a closed area on a helix
+ENTRY_STRAIGHT = "straight"  # straight down in Z (model.clearing)
+ENTRIES = (ENTRY_HELIX, ENTRY_STRAIGHT)
 OFFSET_MAX_STEP_PERCENT = 50.0  # loops further apart leave material between them in corners
 _LEVEL_GAP_MM = 1e-3  # a level closer than this under the top of the stock cuts nothing
 
@@ -475,6 +478,9 @@ class Adaptive:
     the user, 2026-12-15: floors are finished so, 40 %, kept off the walls;
     an option for any clearing). The offset step is at most
     OFFSET_MAX_STEP_PERCENT of the tool.
+    entry: ENTRY_HELIX, into a closed area on a helix, or ENTRY_STRAIGHT,
+    straight down in Z where the helix would be (the user, 2026-12-16: the
+    floors finished 0.2 mm deep need no helix).
     """
 
     z_depth_mm: float
@@ -488,6 +494,7 @@ class Adaptive:
     start_z_mm: Optional[float] = None
     experimental_adaptive: bool = False
     pattern: str = PATTERN_ADAPTIVE
+    entry: str = ENTRY_HELIX
 
     KIND = "adaptive"
 
@@ -514,6 +521,8 @@ class Adaptive:
             raise ValueError("The helix angle must be between 0° and 90°, got {:g}°".format(self.helix_angle_deg))
         if self.pattern not in PATTERNS:
             raise ValueError("Unknown clearing pattern: {}".format(self.pattern))
+        if self.entry not in ENTRIES:
+            raise ValueError("The entry must be one of {}, got {!r}".format(", ".join(ENTRIES), self.entry))
         return self
 
     def offset_step_mm(self, tool_diameter_mm):
@@ -578,6 +587,8 @@ def to_json(operation):
         data.pop("experimental_adaptive")  # keep standard operations readable by earlier versions
     if isinstance(operation, Adaptive) and operation.pattern == PATTERN_ADAPTIVE:
         data.pop("pattern")  # the same
+    if isinstance(operation, Adaptive) and operation.entry == ENTRY_HELIX:
+        data.pop("entry")  # the same
     return json.dumps(data, sort_keys=True)
 
 

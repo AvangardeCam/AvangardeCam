@@ -2014,6 +2014,7 @@ def adaptive_moves(op, proxy):
         tool.feed_z_mm_min,
         tool.feed_xy_mm_min,
         _value(op.ClearanceHeight, "mm"),
+        adaptive.entry == model_operations.ENTRY_STRAIGHT,
     )
 
 

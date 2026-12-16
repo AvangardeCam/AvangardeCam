@@ -284,6 +284,11 @@ def step6():
         check(dialog.adaptive().pattern == "offset", "the offset pattern chosen")
         # back to adaptive: offset clears all of the top, then the next clearing (step 7) would have nothing to cut
         pattern.setCurrentIndex(pattern.findData("adaptive"))
+        entry, helix = field(dialog, "AvangardeCamAdaptiveEntry"), field(dialog, "AvangardeCamAdaptiveHelix")
+        check(entry.currentData() == "helix" and helix.isEnabled(), "into a closed area on a helix by default")
+        entry.setCurrentIndex(entry.findData("straight"))
+        check(dialog.adaptive().entry == "straight" and not helix.isEnabled(), "straight down chosen: no helix angle")
+        entry.setCurrentIndex(entry.findData("helix"))
         dialog.accept()
 
     modal(edit)
