@@ -33,6 +33,15 @@ class Mesh(NamedTuple):
     triangles: np.ndarray  # (T, 3)
 
 
+def operation_key(op, tools):
+    """Inputs to the stock left by one operation, including its project tool.
+
+    The NC tool omits geometry such as a bull nose mill's corner radius.
+    Use the same tool record as verify.plan, only for this operation.
+    """
+    return repr((op.kind, op.tool, tools[op.tool.number], op.moves, op.cycle, op.zero)).encode()
+
+
 def bounds(mesh):
     """The box of a mesh (model.stock.Bounds)."""
     used = np.asarray(mesh.vertices, float)[np.unique(np.asarray(mesh.triangles))]

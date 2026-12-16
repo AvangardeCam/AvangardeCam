@@ -109,7 +109,7 @@ def _worked_out(job, stock, start, resolution, nc_ops):
         planned = model_verify.plan(setup, tools, machine.retract_z_mm, machine.start_z_mm, machine.anew)
     except ValueError as e:
         raise ProjectError(str(e))
-    keys = _keys(stock, start, resolution, nc_ops)
+    keys = _keys(stock, start, resolution, nc_ops, tools)
     setup = (_uid(job.Document), job.Name)
     # the latest state already worked out (keys[0]: the start)
     done = max((i for i, k in enumerate(keys) if setup + (k,) in _KEPT), default=None)
@@ -148,8 +148,10 @@ def kept(job):
     return sum(1 for k in _KEPT if k[:2] == setup)
 
 
-def _keys(stock, start, resolution, nc_ops):
+def _keys(stock, start, resolution, nc_ops, tools):
     """The key of the start ([0]) and of the state after each operation."""
+    from avangardecam.model import start_stock
+
     h = hashlib.sha1()
     h.update(repr((tuple(round(v, 6) for v in stock), int(resolution))).encode())
     if start is not None:
@@ -157,7 +159,7 @@ def _keys(stock, start, resolution, nc_ops):
         h.update(start.triangles.tobytes())
     keys = [h.hexdigest()]
     for o in nc_ops:
-        h.update(repr((o.kind, o.tool, o.moves, o.cycle, o.zero)).encode())
+        h.update(start_stock.operation_key(o, tools))
         keys.append(h.hexdigest())
     return keys
 

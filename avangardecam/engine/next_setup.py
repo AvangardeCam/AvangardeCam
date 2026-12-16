@@ -268,8 +268,9 @@ def program_key(job):
     if start is not None:
         h.update(np.ascontiguousarray(start.vertices).tobytes())
         h.update(np.ascontiguousarray(start.triangles).tobytes())
+    tools = {t.number: t.tool for t in cam.project_tools(job)}
     for o in ops:
-        h.update(repr((o.kind, o.tool, o.moves, o.cycle, o.zero)).encode())
+        h.update(start_stock.operation_key(o, tools))
     return h.hexdigest()
 
 

@@ -163,6 +163,74 @@ class StartStockTest(unittest.TestCase):
 
 
 @unittest.skipIf(FreeCAD is None, "needs FreeCAD (run inside FreeCADCmd)")
+class TestStockToolGeometry(unittest.TestCase):
+    """Same NC tool and moves, different cutting edge in the project."""
+
+    def setUp(self):
+        from dataclasses import replace
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from avangardecam.engine import freecad_cam as cam, op_stock
+
+        self.job = SimpleNamespace(Document=SimpleNamespace(Name="StockToolTest"), Name="Job", Label="Test")
+        self.addCleanup(op_stock.forget, self.job.Document)
+        self.tools = {1: MILL_6, 2: replace(MILL_6, shape="Bullnose", corner_radius_mm=0.15), 3: MILL_6}
+        project = patch.object(cam, "project_tools", side_effect=lambda job: [
+            SimpleNamespace(number=n, tool=t) for n, t in self.tools.items()
+        ])
+        project.start()
+        self.addCleanup(project.stop)
+        self.ops = []
+        for number, y in ((1, 5.0), (2, 15.0)):
+            moves = (nc.Move(nc.RAPID, -5.0, y, 3.0), nc.Move(nc.LINE, -5.0, y, -2.0, 200.0),
+                     nc.Move(nc.LINE, 35.0, y, -2.0, 600.0), nc.Move(nc.RAPID, 35.0, y, 3.0))
+            self.ops.append(nc.Operation(nc.CONTOUR, "Pass", replace(NC_6, number=number), moves))
+
+    def test_radius_recomputes_only_the_affected_suffix(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+
+        from avangardecam.engine import op_stock
+        from avangardecam.model import crashes
+
+        def run():
+            return op_stock._worked_out(self.job, STOCK, None, 150, self.ops)
+
+        original = run()
+        with patch.object(crashes, "simulate", wraps=crashes.simulate) as simulate:
+            self.tools[3] = replace(MILL_6, shape="Ballend")
+            run()
+            self.assertEqual(simulate.call_count, 0)
+            self.tools[2] = replace(self.tools[2], corner_radius_mm=0.65)
+            warm = run()
+            calls = simulate.call_count
+        op_stock.forget(self.job.Document)
+        cold = run()
+        self.assertGreater(cold.volume(), original.volume())
+        for a, b in zip(warm.rays, cold.rays):
+            np.testing.assert_array_equal(a.lo, b.lo)
+            np.testing.assert_array_equal(a.hi, b.hi)
+        self.assertEqual(calls, 1)
+
+    def test_next_setup_tracks_only_used_tool_geometry(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+
+        from avangardecam.engine import next_setup, op_zero
+
+        with patch.object(op_zero, "setup_program", return_value=(STOCK, self.ops)), \
+                patch.object(next_setup, "start_mesh", return_value=None):
+            original = next_setup.program_key(self.job)
+            self.tools[3] = replace(MILL_6, shape="Ballend")
+            self.assertEqual(original, next_setup.program_key(self.job))
+            self.tools[2] = replace(self.tools[2], corner_radius_mm=0.65)
+            self.assertNotEqual(original, next_setup.program_key(self.job))
+            self.tools[2] = replace(self.tools[2], corner_radius_mm=0.15)
+            self.assertEqual(original, next_setup.program_key(self.job))
+
+
+@unittest.skipIf(FreeCAD is None, "needs FreeCAD (run inside FreeCADCmd)")
 class TestNextSetupEngine(unittest.TestCase):
     """The part with holes of test_engine (40 x 20 x 12, top at Z12), Setup 1
     from the top milling its holes A (Ø6 through at x -15) and D (Ø10 3 deep
