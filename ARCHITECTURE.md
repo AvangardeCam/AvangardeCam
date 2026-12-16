@@ -172,6 +172,13 @@ along the jaws: it sticks out past the outermost jaw at one end as far as asked,
 middle; Edit vise, Copy vise and the Fixture window keep the part where it sits (`repinned` in
 `engine.fixtures.set_fixture`). Turned 90°/180°/270° in the vise it turns the setup's zero point
 (`cam.rotate_zero`): the program changes.
+Others > Pen stop (`model/engine/ui pen_stop.py`) lays the part against a pen at the start of a setup
+(`model.nc.Setup.pen`, written by `post/heidenhain.py` before the setup's operations: the pen called
+without the spindle, down, M0, away sideways, up; the Soraluce post refuses it). The pen touches the
+wall finished in the setup before, under the raw cap: the setup's material (`engine.soft_jaws.material`)
+and its finished part (the Job's clones) as their reach outward in 0.5 mm bands in the pen's width
+(`model.soft_jaws.mesh_bands`), the tip's height found under the cap (`model.pen_stop.place`), the
+wall exact from the part's shape; its way checked against the fixture (`model.fixture_crashes.into`).
 The fixture can be turned off (kept, neither drawn nor checked) and the machine's table turned on
 under it (off at first). While the fixture is on, Verify and Play check the tool against its boxes
 and the table's (`model/engine/ui fixture_crashes.py`): every move, rapid or cutting, with the

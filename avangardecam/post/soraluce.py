@@ -88,6 +88,8 @@ class _Writer(heidenhain._Writer):
             ";" + program.date.strftime("%d-%m-%Y"),
             ";",
         )
+        if any(setup.pen is not None for setup in program.setups):
+            raise ValueError("The pen stop is written for the Bridgeport only: on this machine lay the part another way.")
         order = [op.tool.number for op in program.operations()]
         first = True
         index = 0

@@ -105,11 +105,31 @@ class Operation:
 
 
 @dataclass(frozen=True)
+class PenStop:
+    """The part laid against a pen before the setup is machined
+    (model.pen_stop): the pen comes down at (x, y) to tip_z, the program
+    stops for the operator, the pen goes away to (away_x, away_y), then up."""
+
+    number: int  # the pen in the machine's tool table
+    diameter_mm: float  # of its tip
+    x: float
+    y: float
+    tip_z: float
+    near_z: float  # fast down to here, then at feed_mm_min
+    safe_z: float
+    away_x: float
+    away_y: float
+    feed_mm_min: float
+    side: str  # "X+", ...: the wall it touches
+
+
+@dataclass(frozen=True)
 class Setup:
     preset: int  # the machine's preset (zero point) the setup runs on
     label: str
     stock: Optional[Bounds]  # None: the program has no BLK FORM
     operations: tuple
+    pen: Optional[PenStop] = None  # before the operations
 
 
 @dataclass(frozen=True)

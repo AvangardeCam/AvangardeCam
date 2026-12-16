@@ -100,6 +100,10 @@ obrót 90°/180°).
    zostawiają detal tam, gdzie siedzi (wysunięcie przeliczone). Obrót 90°/180°/270° = Rotate 0-Point,
    z ostrzeżeniem, że zmienia program. Dalej w tym etapie: reguły mocowania (snap luźnej szczęki,
    listwy, błąd przy skosie), preset wyliczony z łańcucha. Imadło przestaje być układane wokół stocka.
+   **Pen stop zrobione (16.12.2026, user: zamiast ścinać bok w pierwszym mocowaniu):** Others > Pen stop (też w menu Fixtures). Pen T99 na
+   początku setupu: zjazd obok gotowej ściany pod czapką (wysokość znajdowana sama), M0, odjazd w bok,
+   potem w górę; okno, 3D, lista z oczkiem, Verify, postprocesor Bridgeport. Na razie jeden detal; kilka
+   detali naraz (pen dla każdego) razem z kilkoma detalami w wyposażeniu.
 4. **Kolizje:** ruchy maszyny przeniesione do osi maszyny i sprawdzone z wyposażeniem i stołem w Play
    i Verify.
    **Zaczęte (14.12.2026, user: „imadła i maszyna dopiero, jeśli ktoś je włączy”):** Fixture można

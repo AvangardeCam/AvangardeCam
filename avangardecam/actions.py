@@ -404,6 +404,13 @@ TABS = (
                         tip=_t("Where the part sits in the active setup's vises: how far it sticks out along the jaws, or turned 90°/180° in the vise (that changes the program)"),  # fmt: skip
                         handler="move_part",
                     ),
+                    Action(
+                        "others_pen_stop",
+                        _t("Pen stop"),
+                        "Draft_Point",
+                        tip=_t("The part laid against a pen at the start of the active setup: the pen comes down beside the wall finished in the setup before, the program stops, the pen goes away sideways, then up"),  # fmt: skip
+                        handler="pen_stop",
+                    ),
                 ),
             ),
         ),

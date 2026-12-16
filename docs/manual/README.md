@@ -363,6 +363,18 @@ The Setup 2 simulation starts from what Setup 1 left:
 
 ![Setup 2 simulation](images/38_play_setup2.jpg)
 
+### Laying the part against a pen — Pen stop
+
+The part must lie in Setup 2 where its program expects it. Instead of cutting a side in Setup 1 to find it
+again, **Others > Pen stop** (also in the Fixtures menu) puts a pen in the program at the start of the
+setup: the pen (a precise cylinder in a tool holder, T99: tip Ø20 × 10, shank Ø10) comes down beside the
+part's wall, the machine stops (M0), you lay the part in the vise and push it against the pen, press Start,
+the pen goes away sideways and only then up. The pen touches the wall finished in Setup 1, not the raw
+cap that Setup 1 held in its jaws: its tip goes in under the cap (found: just under it), its shank passes
+it. Choose the side (X+, X−, Y+, Y−) and where along the wall; the window says where the pen stands and
+what is wrong (raw material at the tip, the shank too near the cap, too little of the tip on the wall, the
+fixture in its way). It is drawn in 3D and listed under the setup with an eye; Verify reports it too.
+
 ---
 
 ## 12. NC program and checks

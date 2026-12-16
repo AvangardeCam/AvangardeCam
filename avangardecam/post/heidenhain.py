@@ -13,6 +13,9 @@ the shop runs on its machine (a TNC 620):
 - drilling with the universal pecking cycle (CYCL DEF 205) and a
   CYCL CALL POS on each hole, the spindle starting on the first one,
 - one program for all setups, each on its own preset (CYCL DEF 247),
+- a setup's pen stop (model.pen_stop) first: the pen called without the
+  spindle, down beside where the part will lie, M0 for the operator, away
+  sideways, then up,
 - an operation that counts from a zero point shifted from the preset
   (experimental, model.op_zero) between a datum shift (CYCL DEF 7) and its
   reset, the tool high on the preset before the shift changes; this
@@ -227,6 +230,8 @@ class _Writer:
                     "BLK FORM 0.2 X{} Y{} Z{}".format(number(s.x_max), number(s.y_max), number(s.z_max)),
                 )
             first = False
+            if setup.pen is not None:
+                self._pen(setup.pen, order)
             for op_index, op in enumerate(setup.operations):
                 self.where = (setup_index, op_index)
                 self._operation(op, order)
@@ -251,11 +256,43 @@ class _Writer:
         again (the same number) for another spindle speed."""
         order = []
         last = None
-        for op in self.program.operations():
-            if last is None or _calls(last, op.tool):
-                order.append(op.tool.number)
-            last = op.tool
+        for setup in self.program.setups:
+            if setup.pen is not None and setup.operations:
+                order.append(setup.pen.number)
+                last = None
+            for op in setup.operations:
+                if last is None or _calls(last, op.tool):
+                    order.append(op.tool.number)
+                last = op.tool
         return order
+
+    def _pen(self, pen, order):
+        """The pen stop before the setup's operations (model.pen_stop)."""
+        self._from()
+        if self.tool is not None:
+            self.add(*self.machine.tool_end)
+        called = len([b for b in self.blocks if b.startswith("TOOL CALL ")])
+        later = [n for n in order[called + 1 :] if n != pen.number]
+        self.add(
+            "*- Aanslag pen T{}: product tegen de pen leggen ({})".format(pen.number, pen.side),
+            "  *- Pen - TOOL#: {} - Diameter: Ø{}".format(pen.number, number(pen.diameter_mm)),
+            "TOOL CALL {} Z S0".format(pen.number),
+            "TOOL DEF {}".format(later[0] if later else order[0]),
+            "L Z{} R0 FMAX M5 M9".format(number(pen.safe_z)),
+            "L X{} Y{} R0 FMAX".format(number(pen.x), number(pen.y)),
+            "L Z{} R0 FMAX".format(number(pen.near_z)),
+            "L Z{} R0 F{}".format(number(pen.tip_z), plain(pen.feed_mm_min)),
+            "*- Product tegen de pen, START",
+            "M0",
+            "L X{} Y{} R0 F{}".format(number(pen.away_x), number(pen.away_y), plain(pen.feed_mm_min)),
+            "L Z{} R0 FMAX".format(number(pen.safe_z)),
+        )
+        self.tool = None  # the next operation calls its tool
+        self.spindle_on = False
+        self.feeds = None
+        self.feed_word = None
+        self.position = [None, None, None]
+        self.last_rapid = True
 
     def _operation(self, op, order):
         tool = op.tool

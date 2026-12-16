@@ -2341,7 +2341,9 @@ def nc_program(doc, name, comment=""):
     result = []
     for preset, job in enumerate(setups(doc), start=1):
         stock_, ops = _op_zero().setup_program(job)
-        result.append(model_nc.Setup(preset, job.Label, stock_, tuple(ops)))
+        from avangardecam.engine import pen_stop  # the setup's pen stop first (engine.pen_stop)
+
+        result.append(model_nc.Setup(preset, job.Label, stock_, tuple(ops), pen_stop.nc_pen(job)))
     return model_nc.Program(name, comment, datetime.date.today(), tuple(result))
 
 

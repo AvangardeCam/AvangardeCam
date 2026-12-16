@@ -13,7 +13,7 @@ off or on, hide or show its path in 3D, delete it (delete_operation, also
 the Delete key). Dragging an operation changes the
 order of its setup's operations (operation_order). A right click on a
 sketch hides or shows it in 3D (sketch_visibility). A setup's fixture, its
-vises and their jaws (ui.fixtures) have their own menus and an eye in the
+vises and their jaws (ui.fixtures) and its pen stop (ui.pen_stop) have their own menus and an eye in the
 second column that hides them in 3D; so have the models, sketches, the
 stock, the operations and the groups Model, Sketches and Operations
 (list_eyes). Entries the user opened or closed
@@ -30,6 +30,7 @@ from avangardecam import tr
 from avangardecam.engine import freecad_cam as cam
 from avangardecam.ui import activate_geometry, cycle_time, delete_operation, details, list_eyes, operation_order, picking, scene, sketch_visibility
 from avangardecam.ui import fixtures as ui_fixtures
+from avangardecam.ui import pen_stop as ui_pen_stop
 from avangardecam.ui import next_setup as ui_next_setup
 from avangardecam.ui import op_zero as ui_op_zero
 
@@ -296,6 +297,7 @@ class ProjectPanel(QtWidgets.QWidget):
             text = tr("Stock") + "  " + ui_next_setup.kind_text(job) + " " + details.size_text(cam.stock_bounds(job))
             self._add_item(item, STOCK, job.Stock.Name, text, job.Stock)
         ui_fixtures.add_to_list(self, item, job)
+        ui_pen_stop.add_to_list(self, item, job)
         tools = [
             (TOOL, t.controller.Name, "T{}  {}".format(t.number, t.tool.name), t.controller)
             for t in cam.project_tools(job)
@@ -376,6 +378,8 @@ class ProjectPanel(QtWidgets.QWidget):
                 return
             if list_eyes.clicked(self, item):
                 return
+            if ui_pen_stop.eye_clicked(doc, item.data(0, KIND_ROLE), item.data(0, NAME_ROLE)):
+                return
         self._pushing_selection = True
         try:
             FreeCADGui.Selection.clearSelection()
@@ -392,6 +396,12 @@ class ProjectPanel(QtWidgets.QWidget):
         if fixture is not None:
             self.tree.setCurrentItem(item)
             self.menu = ui_fixtures.menu(*fixture, parent=self)
+            self.menu.popup(self.tree.viewport().mapToGlobal(at))
+            return
+        pen_job = ui_pen_stop.job_of(doc, item.data(0, KIND_ROLE), item.data(0, NAME_ROLE)) if item is not None else None
+        if pen_job is not None:
+            self.tree.setCurrentItem(item)
+            self.menu = ui_pen_stop.menu(pen_job, self)
             self.menu.popup(self.tree.viewport().mapToGlobal(at))
             return
         if item is None or doc is None or item.data(0, KIND_ROLE) not in (OPERATION, SKETCH, STOCK):
@@ -439,12 +449,15 @@ class ProjectPanel(QtWidgets.QWidget):
         kind = item.data(0, KIND_ROLE) if item is not None else None
         name = item.data(0, NAME_ROLE) if item is not None else None
         key = (kind, name) if kind else None
-        obj = doc.getObject(name) if doc is not None and kind not in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.VISE, ui_fixtures.JAW, ui_fixtures.TABLE) else None
+        obj = doc.getObject(name) if doc is not None and kind not in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.VISE, ui_fixtures.JAW, ui_fixtures.TABLE, ui_pen_stop.PEN) else None
         job = cam.setup_of(obj) if obj is not None else None
         view = None
         fixture = ui_fixtures.entry(doc, kind, name)
+        pen_job = ui_pen_stop.job_of(doc, kind, name)
         if fixture is not None:
             view = ui_fixtures.view(*fixture)
+        elif pen_job is not None:
+            view = ui_pen_stop.view(pen_job)
         elif kind == GROUP:
             view = self._group_view(name, doc)
         elif kind == MODEL and obj is not None:
@@ -524,7 +537,7 @@ class ProjectPanel(QtWidgets.QWidget):
         """(kind, document object) of the current list entry, or None."""
         item = self.tree.currentItem()
         doc = FreeCAD.ActiveDocument
-        if item is None or doc is None or item.data(0, KIND_ROLE) in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.VISE, ui_fixtures.JAW, ui_fixtures.TABLE):
+        if item is None or doc is None or item.data(0, KIND_ROLE) in (None, GROUP, ui_fixtures.FIXTURE, ui_fixtures.VISE, ui_fixtures.JAW, ui_fixtures.TABLE, ui_pen_stop.PEN):
             return None
         obj = doc.getObject(item.data(0, NAME_ROLE))
         return (item.data(0, KIND_ROLE), obj) if obj is not None else None

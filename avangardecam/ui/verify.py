@@ -270,6 +270,9 @@ class VerifyWindow(QtWidgets.QDialog):
             from avangardecam.ui import edge_breaks
 
             edges, later = edge_breaks.verify_edges(self.job, postprocessors.last())  # to find the deburring
+            from avangardecam.ui import pen_stop
+
+            state["pen"] = pen_stop.verify_html(self.job)  # where the pen stands, what it runs into
         except Exception as exc:  # ProjectError and what FreeCAD raises, shown in the window
             state.update(done=True, error=exc)
             self._poll()
@@ -306,7 +309,8 @@ class VerifyWindow(QtWidgets.QDialog):
         from avangardecam.ui import edge_breaks, fixture_crashes
 
         self.report.setHtml(
-            fixture_crashes.verify_html(state.get("fixture")) + report_html(self.result) + edge_breaks.verify_html(self.result.breaks)
+            fixture_crashes.verify_html(state.get("fixture")) + state.get("pen", "") + report_html(self.result)
+            + edge_breaks.verify_html(self.result.breaks)
         )
         self.export_button.setEnabled(True)
         show(self.job, self.result)

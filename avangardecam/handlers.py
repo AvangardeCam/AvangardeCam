@@ -367,6 +367,22 @@ def move_part(out=False, degrees=0.0):
     return part_place.ask(job, out, degrees)
 
 
+def pen_stop(stop=False):
+    """Others > Pen stop: the part laid against a pen at the start of the
+    active setup (ui.pen_stop); stop given (a PenStop or None): no window (tests)."""
+    from avangardecam.ui import pen_stop as ui_pen_stop
+    from avangardecam.ui import scene
+
+    doc = FreeCAD.ActiveDocument
+    job = scene.active_setup(doc) if doc is not None else None
+    if job is None:
+        _error(tr("Make a setup first: import a model."))
+        return False
+    if stop is None:
+        return ui_pen_stop.delete(job)
+    return ui_pen_stop.ask(job, stop)
+
+
 def next_setup():
     """CAM > Next setup: a new setup and the stock it starts from (ui.next_setup)."""
     from avangardecam.ui import next_setup as ui_next_setup

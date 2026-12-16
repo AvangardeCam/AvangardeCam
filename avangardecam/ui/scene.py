@@ -469,7 +469,7 @@ def apply(doc):
     if doc is None or not FreeCAD.GuiUp or FreeCADGui.getDocument(doc.Name) is None:
         return
     from avangardecam.engine import op_zero
-    from avangardecam.ui import fixtures, next_setup
+    from avangardecam.ui import fixtures, next_setup, pen_stop
     from avangardecam.ui import op_zero as ui_op_zero
 
     jobs = cam.setups(doc)
@@ -496,6 +496,7 @@ def apply(doc):
         next_setup.show_stock(job, stock_on)  # a stock left by another setup: its own shape, not its box
         ui_op_zero.show_block(job, stock_on)  # a block at an odd angle to the zero point: as it lies, not the box around it
         fixtures.draw(job, on)  # the setup's vise around its stock
+        pen_stop.draw(job, on)  # the pen the part is laid against (ui.pen_stop)
         for op in job.Operations.Group:
             _show(op, on and not hidden(op))
         for obj in _drawn(job):

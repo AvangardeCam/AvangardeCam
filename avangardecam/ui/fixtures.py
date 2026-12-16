@@ -931,6 +931,7 @@ def menu(job, vise, jaw, parent=None):
     elif vise is None:
         add(tr("Edit fixture..."), "AvangardeCamEditFixture", tr("How many vises, across X or Y, the parallels of all the jaws"), lambda: ask(job))  # fmt: skip
         add(tr("Move part..."), "AvangardeCamMovePart", tr("Where the part sticks out along the jaws, or turn it in the vise"), lambda: _move_part(job))  # fmt: skip
+        add(tr("Pen stop..."), "AvangardeCamPenStop", tr("Lay the part against a pen at the start of the setup"), lambda: _pen_stop(job))  # fmt: skip
         if engine.fixture_of(job).on:
             add(tr("Turn off"), "AvangardeCamTurnFixtureOff", tr("Keep the fixture, but neither draw it nor check the tool against it"), lambda: turn(job, False))  # fmt: skip
         else:
@@ -948,6 +949,12 @@ def menu(job, vise, jaw, parent=None):
     else:
         add(tr("Edit jaw..."), "AvangardeCamEditJaw", tr("Move this jaw along X, Y and Z, change its parallel and the parallel's height"), lambda: edit_jaw(job, vise, jaw))  # fmt: skip
     return result
+
+
+def _pen_stop(job):
+    from avangardecam.ui import pen_stop
+
+    return pen_stop.ask(job)
 
 
 def _move_part(job):

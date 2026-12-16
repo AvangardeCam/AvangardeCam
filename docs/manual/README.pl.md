@@ -366,6 +366,18 @@ Symulacja Setup 2 zaczyna od materiału, który został po Setup 1:
 
 ![Symulacja Setup 2](images/38_play_setup2.jpg)
 
+### Detal do pena — Pen stop
+
+Detal w Setup 2 musi leżeć tam, gdzie zakłada program. Zamiast ścinać bok w Setup 1, żeby znów go
+złapać, **Others > Pen stop** (także w menu Fixtures) wstawia pena na początku setupu: pen (dokładny walec
+w oprawce, T99: końcówka Ø20 × 10, trzon Ø10) zjeżdża obok ściany detalu, maszyna staje (M0), wkładasz detal
+do imadła i dosuwasz go do pena, START, pen odjeżdża w bok i dopiero potem w górę. Pen dotyka ściany
+wykończonej w Setup 1, nie surowej czapki trzymanej w szczękach Setup 1: końcówka wchodzi pod czapkę
+(sama znajduje wysokość tuż pod nią), trzon ją mija. Wybierasz stronę (X+, X−, Y+, Y−) i miejsce wzdłuż
+ściany; okno mówi, gdzie stoi pen i co jest nie tak (surowy materiał przy końcówce, trzon za blisko czapki,
+za mało końcówki na ścianie, wyposażenie na drodze). Pen jest narysowany w 3D, na liście pod setupem ma
+oczko, raport Verify też go opisuje.
+
 ---
 
 ## 12. Program NC i kontrola
