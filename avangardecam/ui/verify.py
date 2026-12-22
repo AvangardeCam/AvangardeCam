@@ -27,12 +27,13 @@ from avangardecam import params, tr
 from avangardecam.engine import freecad_cam as cam
 from avangardecam.engine import op_zero
 from avangardecam.engine import verify as engine_verify
-from avangardecam.model import crashes
+from avangardecam.model import accuracy, crashes
 from avangardecam.model import verify as model_verify
 from avangardecam.model.verify import stock_verify
+from avangardecam.ui import accuracy as ui_accuracy
 from avangardecam.ui import postprocessors, scene
 
-# cells on the longest edge of the stock (user, 2026-10-27: a choice, Medium at first)
+# the levels by their numbers (model.accuracy; user, 2026-10-27: a choice, Medium at first)
 RESOLUTIONS = ((QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "Rough"), 150),
                (QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "Medium"), 250),
                (QtCore.QT_TRANSLATE_NOOP("AvangardeCam", "Fine"), 500))  # fmt: skip
@@ -188,10 +189,8 @@ class VerifyWindow(QtWidgets.QDialog):
         row = QtWidgets.QHBoxLayout()
         row.addWidget(QtWidgets.QLabel(tr("Accuracy")))
         self.resolution = QtWidgets.QComboBox()
-        for name, cells in RESOLUTIONS:
-            self.resolution.addItem("{} ({} {})".format(tr(name), cells, tr("cells")), cells)
-        self.resolution.setCurrentIndex([r for _n, r in RESOLUTIONS].index(last_resolution()))
-        self.resolution.setToolTip(tr("Cells on the longest edge of the stock: finer takes longer"))
+        ui_accuracy.fill(self.resolution, ui_accuracy.stock_of(job), last_resolution())
+        self.resolution.setToolTip(tr("The size of the stock model's cells: finer takes longer"))
         row.addWidget(self.resolution, 1)
         self.start_button = QtWidgets.QPushButton(tr("Start"))
         self.start_button.setDefault(True)
@@ -280,7 +279,8 @@ class VerifyWindow(QtWidgets.QDialog):
 
         def work():
             try:
-                result = engine_verify.run(prepared, cells, progress=lambda text: state.update(step=text), edges=edges)
+                fine = accuracy.cells(prepared.stock, cells)
+                result = engine_verify.run(prepared, fine, progress=lambda text: state.update(step=text), edges=edges)
                 state["result"] = edge_breaks.verify_later(result, later)
                 state["fixture"] = fixture_crashes.verify_check(obstacles, prepared)
             except Exception as exc:  # shown in the window, the thread must not die silently

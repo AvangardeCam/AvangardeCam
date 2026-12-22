@@ -50,7 +50,7 @@ from avangardecam import params, tr
 from avangardecam.engine import ProjectError
 from avangardecam.engine import playback as engine_playback
 from avangardecam.model import crashes as model_crashes
-from avangardecam.model import cycle_time, nc
+from avangardecam.model import accuracy, cycle_time, nc
 from avangardecam.model import playback as model_playback
 from avangardecam.model import playback_stock, tilted
 from avangardecam.ui import postprocessors
@@ -731,7 +731,7 @@ class SimulationWindow(QtWidgets.QMainWindow):
             self.scene.show(self.scene.stock_switch, False)
             self.material_label.setText(tr("no stock"))
             return
-        self.material = playback_stock.Material(self.timeline, stock, self.prepared.tools, last_resolution(), start=self.prepared.start)
+        self.material = playback_stock.Material(self.timeline, stock, self.prepared.tools, accuracy.cells(stock, last_resolution()), start=self.prepared.start)
         self._material_at = None
         self._forget_crashes()
 

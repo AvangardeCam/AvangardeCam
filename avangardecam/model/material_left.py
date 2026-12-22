@@ -44,11 +44,14 @@ def cells(stock, across=250):
     return max(int(across), int(round(max(x, y, z) / cell)))
 
 
-def found(material, segments, inside, low, high):
+def found(material, segments, inside, low, high, reached=None):
     """Whether the material (stocklab.Stock) between the heights low and
     high has some in an area seen from the tool (along Z): inside the
     closed loops made of segments, an array (n, 4) of (x0, y0, x1, y1) in
-    any order, or outside them (inside False; no segments: everywhere)."""
+    any order, or outside them (inside False; no segments: everywhere).
+    reached: which of the points (an array (n, 2) of (x, y)) the tool gets
+    to, [bool]; what it does not get to (the corners of a pocket) does not
+    count. None: it gets everywhere."""
     segments = np.round(np.asarray(segments, float).reshape(-1, 4), 6)
     if inside and len(segments) == 0:
         return False
@@ -60,16 +63,28 @@ def found(material, segments, inside, low, high):
     along_x, along_y = material.rays[0], material.rays[1]  # over (Y, Z), over (Z, X)
     for row in _rows(y, segments[:, 1::2], inside):
         ends = _crossings(segments, y[row] + _NUDGE_MM)
-        if np.any(seen[:, row] & (_within(ends, x) == inside)):
+        at = x[seen[:, row] & (_within(ends, x) == inside)]
+        if len(at) and _any(reached, at, y[row], False):
             return True
-        if _met(along_x.lo[row, heights], along_x.hi[row, heights], ends, inside):
+        at = _met(along_x.lo[row, heights], along_x.hi[row, heights], ends, inside, x[1] - x[0] if len(x) > 1 else 1.0)
+        if len(at) and _any(reached, at, y[row], False):
             return True
     turned = segments[:, (1, 0, 3, 2)]
     for row in _rows(x, segments[:, 0::2], inside):
         ends = _crossings(turned, x[row] + _NUDGE_MM)
-        if _met(along_y.lo[heights, row], along_y.hi[heights, row], ends, inside):
+        at = _met(along_y.lo[heights, row], along_y.hi[heights, row], ends, inside, y[1] - y[0] if len(y) > 1 else 1.0)
+        if len(at) and _any(reached, at, x[row], True):
             return True
     return False
+
+
+def _any(reached, along, across, turned):
+    """Whether the tool gets to one of the points at along on the row at
+    across (turned: along Y, the row at an x)."""
+    if reached is None:
+        return True
+    points = np.stack((along, np.full(len(along), across)), axis=1)
+    return bool(np.any(reached(points[:, ::-1] if turned else points)))
 
 
 def _rows(middles, reach, inside):
@@ -91,13 +106,17 @@ def _within(ends, points):
     return np.searchsorted(ends, points) % 2 == 1
 
 
-def _met(lo, hi, ends, inside):
-    """Whether one of the rays (lo, hi: their material) has a piece of more
-    than CUSP_MM between the crossings (inside), or out of them."""
+def _met(lo, hi, ends, inside, step):
+    """Points on the pieces of the rays (lo, hi: their material) longer than
+    CUSP_MM between the crossings (inside), or out of them: the ends and the
+    middle of each, and one every step."""
     if not inside:
         ends = np.concatenate(([-np.inf], ends, [np.inf]))
     if len(ends) < 2 or lo.size == 0:
-        return False
+        return np.empty(0)
     starts, stops = ends[0::2], ends[1::2]
-    pieces = np.minimum(hi[..., None], stops) - np.maximum(lo[..., None], starts)
-    return bool(np.any(pieces > CUSP_MM))
+    first, last = np.maximum(lo[..., None], starts), np.minimum(hi[..., None], stops)
+    long = last - first > CUSP_MM
+    pieces = np.unique(np.round(np.stack((first[long], last[long]), axis=1), 6), axis=0)
+    points = [np.linspace(a, b, max(3, int((b - a) / step) + 2)) for a, b in pieces]
+    return np.concatenate(points) if points else np.empty(0)

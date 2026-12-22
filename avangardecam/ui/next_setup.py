@@ -32,6 +32,8 @@ from avangardecam.engine import freecad_cam as cam
 from avangardecam.engine import geometry
 from avangardecam.engine import custom_stock as engine_custom_stock
 from avangardecam.engine import next_setup as engine
+from avangardecam.model import accuracy
+from avangardecam.ui import accuracy as ui_accuracy
 from avangardecam.ui import custom_stock as ui_custom_stock
 from avangardecam.ui import postprocessors
 from avangardecam.ui import verify as ui_verify
@@ -73,10 +75,10 @@ class NextSetupDialog(QtWidgets.QDialog):
         box.addLayout(row)
         self.accuracy = QtWidgets.QComboBox()
         self.accuracy.setObjectName("AvangardeCamNextSetupAccuracy")
-        for name, cells in ui_verify.RESOLUTIONS:
-            self.accuracy.addItem("{} ({} {})".format(tr(name), cells, tr("cells")), cells)
-        self.accuracy.setCurrentIndex([r for _n, r in ui_verify.RESOLUTIONS].index(last_accuracy()))
-        self.accuracy.setToolTip(tr("Cells on the longest edge of the stock, as Verify's: finer takes longer"))
+        self.stocks = [ui_accuracy.stock_of(job) for job in jobs]
+        self._sizes(last_accuracy())
+        self.setups.currentIndexChanged.connect(lambda _k: self._sizes(self.accuracy.currentData()))
+        self.accuracy.setToolTip(tr("The size of the stock model's cells, as Verify's: finer takes longer"))
         row = QtWidgets.QHBoxLayout()
         row.addSpacing(24)
         row.addWidget(QtWidgets.QLabel(tr("what its program leaves, worked out at")))
@@ -135,6 +137,11 @@ class NextSetupDialog(QtWidgets.QDialog):
         box.addWidget(buttons)
         self._enable()
 
+    def _sizes(self, number):
+        """The accuracies with their cells on the stock of the chosen setup."""
+        k = self.setups.currentIndex()
+        ui_accuracy.fill(self.accuracy, self.stocks[k] if k >= 0 else None, number)
+
     def _enable(self):
         self.accuracy.setEnabled(self.from_setup.isChecked())
 
@@ -153,7 +160,7 @@ class NextSetupDialog(QtWidgets.QDialog):
         self.accept()
 
     def choice(self):
-        """(FROM_SETUP, setup Name, cells) / (STANDARD,) / (CUSTOM, path, middle)."""
+        """(FROM_SETUP, setup Name, accuracy) / (STANDARD,) / (CUSTOM, path, middle)."""
         if self.from_setup.isChecked():
             return FROM_SETUP, self.setups.currentData(), self.accuracy.currentData()
         if self.custom.isChecked():
@@ -203,13 +210,15 @@ def busy(title, work):
     return state["result"]
 
 
-def work_out_left(previous, cells):
-    """What previous's program leaves (a mesh in the part's coordinates),
-    worked out with a busy window; ProjectError as engine.next_setup's."""
+def work_out_left(previous, number):
+    """What previous's program leaves (a mesh in the part's coordinates) at
+    an accuracy (model.accuracy: its number), worked out with a busy window,
+    and the cells on the longest edge it took; ProjectError as engine.next_setup's."""
     doc = previous.Document
     doc.recompute()
     prepared = engine.prepare_left(previous, postprocessors.last())
-    return busy(tr("Stock left by {}").format(previous.Label), lambda progress: engine.left(prepared, cells, progress))
+    cells = accuracy.cells(prepared.stock, number)
+    return busy(tr("Stock left by {}").format(previous.Label), lambda progress: engine.left(prepared, cells, progress)), cells
 
 
 def _error(message):
@@ -232,10 +241,10 @@ def run(doc, models, picked=None, choice=None):
             place = cam.zero(jobs[-1])
         else:
             place = geometry.zero_on_top(models)
-        mesh = previous = None
+        mesh = previous = cells = None
         if choice[0] == FROM_SETUP:
             previous = next(j for j in jobs if j.Name == choice[1])
-            mesh = work_out_left(previous, choice[2])
+            mesh, cells = work_out_left(previous, choice[2])
     except ProjectError as exc:
         _error(str(exc))
         return None
@@ -244,7 +253,7 @@ def run(doc, models, picked=None, choice=None):
     try:
         job = cam.new_setup(doc, place)
         if choice[0] == FROM_SETUP:
-            engine.set_stock_from_setup(job, previous, mesh, choice[2])
+            engine.set_stock_from_setup(job, previous, mesh, cells, level=choice[2])
         elif choice[0] == CUSTOM:  # (CUSTOM, path): as before, where the file draws it
             loaded = engine_custom_stock.load(job, choice[1], choice[2] if len(choice) > 2 else False)
     except ProjectError as exc:
@@ -264,16 +273,17 @@ def work_out_again(job):
     if previous is None:
         _error(tr("The setup this stock was worked out from is gone."))
         return False
-    cells = getattr(job.Stock, engine.ACCURACY_PROPERTY, 0) or last_accuracy()
+    # a file from before the levels had sizes in mm has only the cells: 250 was Medium
+    number = getattr(job.Stock, engine.LEVEL_PROPERTY, 0) or getattr(job.Stock, engine.ACCURACY_PROPERTY, 0) or last_accuracy()
     try:
-        mesh = work_out_left(previous, cells)
+        mesh, cells = work_out_left(previous, number)
     except ProjectError as exc:
         _error(str(exc))
         return False
     doc = job.Document
     doc.openTransaction(tr("Stock from {}").format(previous.Label))
     try:
-        engine.update_from_setup(job, mesh, cells)
+        engine.update_from_setup(job, mesh, cells, level=number)
     finally:
         doc.commitTransaction()
     return True

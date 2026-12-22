@@ -64,6 +64,15 @@ class MaterialLeftTest(unittest.TestCase):
             self.assertTrue(material_left.found(stock, _rectangle(-99.0, -5.9, 99.0, 7.0), True, -10.0, 0.0))
             self.assertTrue(material_left.found(stock, _rectangle(-99.0, -5.9, 99.0, 5.9), True, -10.5, 0.0), "under its floor")
 
+    def test_only_what_the_tool_gets_to(self):
+        """Material in a corner the tool does not get to does not count."""
+        stock = self.stock(1000)
+        cut_line(stock, flat_end_mill(40.0, 40.0), "+Z", (-100.0, 0.0, -10.0), (100.0, 0.0, -10.0))
+        slot = _rectangle(-119.0, -19.4, 119.0, 19.4)  # its ends are round: material in the corners
+        self.assertTrue(material_left.found(stock, slot, True, -10.0, 0.0))
+        self.assertFalse(material_left.found(stock, slot, True, -10.0, 0.0, lambda p: abs(p[:, 0]) <= 100.0))
+        self.assertTrue(material_left.found(stock, slot, True, -10.0, 0.0, lambda p: p[:, 0] > 115.0))
+
     def test_outside_an_area(self):
         stock = self.stock()
         self.assertFalse(material_left.found(stock, _rectangle(-500.0, -77.0, 500.0, 77.0), False, -25.0, 0.0))

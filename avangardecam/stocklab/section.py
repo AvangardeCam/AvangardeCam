@@ -83,6 +83,24 @@ def apart_mask(mask):
                 mask[p + dp, q + dq] = True
 
 
+def grown_mask(mask, spacing, reach):
+    """The mask with every cell True whose middle is within reach of the
+    middle of one that is; spacing: the size of the cells on (u, v)."""
+    mask = np.asarray(mask, bool)
+    count, rows = mask.shape
+    result = mask.copy()
+    # for each row, how many cells up to each one have material
+    sums = np.zeros((count + 1, rows), np.int64)
+    np.cumsum(mask, axis=0, out=sums[1:])
+    at = np.arange(count)
+    for dv in range(min(int(reach / spacing[1]), rows - 1) + 1):
+        wide = int(np.sqrt(max(reach**2 - (dv * spacing[1]) ** 2, 0.0)) / spacing[0])
+        near = sums[np.minimum(at + wide + 1, count)] > sums[np.maximum(at - wide, 0)]
+        result[:, dv:] |= near[:, : rows - dv]
+        result[:, : rows - dv] |= near[:, dv:]
+    return result
+
+
 def outline(mask, edges_u, edges_v):
     """The outlines of the True squares of `mask`; square (p, q) spans
     [edges_u[p], edges_u[p + 1]] x [edges_v[q], edges_v[q + 1]]."""

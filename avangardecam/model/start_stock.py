@@ -25,7 +25,7 @@ import numpy as np
 from avangardecam import stocklab
 from avangardecam.model import crashes
 from avangardecam.model.stock import Bounds
-from avangardecam.stocklab.section import contains, signed_area
+from avangardecam.stocklab.section import apart_mask, contains, signed_area
 
 
 class Mesh(NamedTuple):
@@ -84,7 +84,7 @@ def moved(mesh, matrix):
     return Mesh(points, np.asarray(mesh.triangles, np.int64))
 
 
-def area(material, low, high):
+def area(material, low, high, tool_mm=0.0):
     """What the tool (along Z, from above) sees of the material of a stock
     model (stocklab.Stock) between heights low and high: (outline, holes),
     arrays of (x, y), never less than the material (stocklab.area,
@@ -92,16 +92,59 @@ def area(material, low, high):
 
     libarea's Adaptive takes a stock as one outline with holes in it:
     material in several pieces is the convex hull around them all, with
-    the holes no piece of material lies in."""
+    the holes no piece of material lies in. tool_mm: the holes a tool of
+    this diameter does not go into are left out."""
     loops = stocklab.area(material, "+Z", low, max(high - low, material.sliver), apart=True)
     outlines = [loop for loop in loops if signed_area(loop) > 0.0]
     holes = [loop for loop in loops if signed_area(loop) < 0.0]
     if not outlines:
         return None
+    if holes and tool_mm > 0.0:
+        rooms = cleared(material, low, high, tool_mm / 2.0)  # where its middle may be
+        holes = [h for h in holes if any(contains([h], room[:1])[0] for room in rooms)]
     if len(outlines) == 1:
         return outlines[0], holes
     holes = [h for h in holes if not any(contains([h], o[:1])[0] for o in outlines)]
     return _hull(np.concatenate(outlines)), holes
+
+
+def cleared(material, low, high, reach_mm):
+    """Where a stock model (stocklab.Stock) has no material between the
+    heights low and high, nor within reach_mm of there, closed all round by
+    material: loops of (x, y), the outlines counterclockwise, the holes in
+    them clockwise; [] when there is no such place."""
+    mask = stocklab.material_mask(material, "+Z", low, max(high - low, material.sliver))
+    # an edge is up to half a cell off the middle of the last cell with material
+    step = material.spacing[:2]
+    empty = _closed_in(~stocklab.grown_mask(mask, step, reach_mm + 0.5 * float(np.hypot(*step))))
+    if not empty.any():
+        return []
+    edges = [material.lower[a] + np.arange(material.counts[a] + 1) * material.spacing[a] for a in (0, 1)]
+    return stocklab.outline(~apart_mask(~empty), *edges)
+
+
+def _closed_in(mask):
+    """The True cells of mask without those joined (side by side) to its edge."""
+    out = np.zeros_like(mask)
+    out[0], out[-1], out[:, 0], out[:, -1] = mask[0], mask[-1], mask[:, 0], mask[:, -1]
+    while True:
+        more = out.copy()
+        for turned, cells in ((more, mask), (more.T, mask.T)):  # along the rows, then the columns
+            _along(turned, cells)
+        if (more == out).all():
+            return mask & ~out
+        out = more
+
+
+def _along(out, mask):
+    """Spread out (in place) over the runs of True cells of mask it has a
+    cell of, along the first axis."""
+    starts = mask.copy()
+    starts[1:] &= ~mask[:-1]
+    run = np.cumsum(starts, axis=0) + np.arange(mask.shape[1]) * (mask.shape[0] + 1)  # a number for each run
+    met = np.zeros((mask.shape[0] + 1) * mask.shape[1] + 1, bool)
+    met[run[out & mask]] = True
+    out |= mask & met[run]
 
 
 def _hull(points):

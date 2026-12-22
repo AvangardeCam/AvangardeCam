@@ -318,6 +318,9 @@ class TestNextSetupEngine(unittest.TestCase):
         self.next.update_from_setup(job, self.next.left(self.next.prepare_left(self.first), 100), 100)
         self.assertEqual(getattr(job.Stock, self.next.ACCURACY_PROPERTY), 100)
         self.assertGreater(len(self.next.source(job).Mesh.Points), before)
+        self.assertEqual(getattr(job.Stock, self.next.LEVEL_PROPERTY), 0)
+        self.next.update_from_setup(job, self.next.left(self.next.prepare_left(self.first), 60), 60, level=150)
+        self.assertEqual(getattr(job.Stock, self.next.LEVEL_PROPERTY), 150)  # to work it out again at Rough
 
     def test_stale_after_the_setup_before_changed(self):
         """A stock left by a setup knows when that setup has changed since

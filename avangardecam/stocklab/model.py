@@ -25,6 +25,7 @@ import numpy as np
 SHEAR_X = 0.0123456789
 SHEAR_Y = 0.0234567891
 CHUNK = 500_000  # point-triangle pairs worked out at once
+GRID_PAIRS = 2_000_000  # cells with a triangle's box in them (_grid_cell)
 
 
 class Model:
@@ -80,7 +81,7 @@ class Model:
         low = np.minimum(np.minimum(a, b), c) - limit
         high = np.maximum(np.maximum(a, b), c) + limit
         origin = np.minimum(points.min(axis=0), low.min(axis=0))
-        cell = max(2.0 * limit, float(np.ptp(np.concatenate((points, a)), axis=0).max()) / 40.0, 1e-9)
+        cell = _grid_cell(low - origin, high - origin, 2.0 * limit, float(np.ptp(np.concatenate((points, a)), axis=0).max()))
         for cell_points, near in pairs(points, low, high, origin, cell):
             p = points[cell_points]
             best = np.full(len(p), float(limit))
@@ -183,6 +184,19 @@ def vertex_normals(model):
             total[:, axis] += np.bincount(model.triangles[:, i], weights=n[:, axis], minlength=len(total))
     length = np.linalg.norm(total, axis=1, keepdims=True)
     return total / np.where(length > 0.0, length, 1.0)
+
+
+def _grid_cell(low, high, least, size):
+    """The size of the cells distance keeps the triangles' boxes [low, high]
+    (from the grid's corner) in: the smaller, the fewer triangles a point
+    meets (a plate 1 m long at 40 cells on its longest edge: cells of 25 mm,
+    21 s; at 160: 8 s), but no more than GRID_PAIRS cells with a box in them
+    (long triangles askew)."""
+    for parts in (160.0, 80.0):
+        cell = max(least, size / parts, 1e-9)
+        if np.prod(np.floor(high / cell) - np.floor(low / cell) + 1.0, axis=1).sum() <= GRID_PAIRS:
+            return cell
+    return max(least, size / 40.0, 1e-9)
 
 
 def _numbered(count):

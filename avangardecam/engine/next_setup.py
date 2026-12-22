@@ -45,6 +45,7 @@ KIND_PROPERTY = "AvangardeStockKind"
 SOURCE_PROPERTY = "AvangardeStockSource"
 FROM_PROPERTY = "AvangardeStockFrom"  # the Name of the setup it was worked out from
 ACCURACY_PROPERTY = "AvangardeStockAccuracy"  # cells on the longest edge it was cut with
+LEVEL_PROPERTY = "AvangardeStockLevel"  # the accuracy chosen (model.accuracy: its number), 0: only the cells
 MADE_PROPERTY = "AvangardeStockMade"  # when it was worked out
 KEY_PROPERTY = "AvangardeStockKey"  # program_key of the setup it was worked out from, then
 FILE_PROPERTY = "AvangardeStockFile"
@@ -249,22 +250,31 @@ def _source(obj, label):
     return obj
 
 
-def set_stock_from_setup(job, previous, mesh, resolution):
-    """Make the stock of job what previous leaves (mesh: left's result)."""
+def set_stock_from_setup(job, previous, mesh, resolution, level=0):
+    """Make the stock of job what previous leaves (mesh: left's result, on
+    resolution cells; level: the accuracy they come from, LEVEL_PROPERTY)."""
     if previous is job:
         raise ProjectError("A setup cannot start from its own stock.")
     src = _mesh_object(job.Document, mesh, "Stock left by {}".format(previous.Label))
     _replace(job, src, FROM_SETUP, previous=previous, accuracy=resolution)
+    _leveled(job, level)
     _keyed(job, previous)
 
 
-def update_from_setup(job, mesh, resolution):
+def _leveled(job, level):
+    cam._add_property(job.Stock, "App::PropertyInteger", LEVEL_PROPERTY, "The accuracy it was worked out at")
+    job.Stock.setEditorMode(LEVEL_PROPERTY, 2)
+    setattr(job.Stock, LEVEL_PROPERTY, int(level))
+
+
+def update_from_setup(job, mesh, resolution, level=0):
     """Put a stock left worked out again in a FROM_SETUP stock."""
     import Mesh
 
     src = source(job)
     src.Mesh = Mesh.Mesh(np.asarray(mesh.vertices, float)[np.asarray(mesh.triangles)].tolist())
     setattr(job.Stock, ACCURACY_PROPERTY, int(resolution))
+    _leveled(job, level)
     setattr(job.Stock, MADE_PROPERTY, _now())
     previous = from_setup(job)
     if previous is not None:

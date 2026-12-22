@@ -334,8 +334,8 @@ testy `tests/test_start_stock.py` i `tests_gui/test_next_setup.py`):
   998 mm; pogłębienia Ø8 na płycie 303 mm). Trzy zmiany:
   - `material_left.cells`: komórki dobrane tak, by model miał tyle promieni co kostka 250
     (187 500), zamiast 250 na najdłuższym boku. Płyta 998 × 153 × 25: 1 mm zamiast 4;
-    303 × 96 × 20: 0,44 zamiast 1,2; kostka bez zmian. Dotyczy tylko materiału dla Adaptive
-    (`op_stock`, `next_setup.material`); Verify, Play i stock po mocowaniu jak dotąd.
+    303 × 96 × 20: 0,44 zamiast 1,2; kostka bez zmian. Dotyczy materiału dla Adaptive
+    (`op_stock`, `next_setup.material`); Verify, Play i stock po mocowaniu: `model/accuracy`, niżej.
   - `material_left.found`: czy w obszarze jest materiał, mówią **dokładne końce promieni**, nie
     komórki (stary pas: 2 przekątne komórki, przy 4 mm 11,4 mm od każdej ściany). Próg 0,5 mm:
     cieńsze zostaje dla wykańczania; do sprawdzenia na maszynie.
@@ -346,8 +346,23 @@ testy `tests/test_start_stock.py` i `tests_gui/test_next_setup.py`):
     środkiem obszaru z drobnymi stopniami oddaje obszar wywrócony, rosnący w ścianę (wzór offset);
     `adaptive_regions.Near` zamiast powiększania schodkowego obrysu (nie kończyło się); operacja bez toru nie
     wyłącza już następnych Adaptive.
-  - Zostaje: wiercenia (cykle) nie są odejmowane od materiału dla Adaptive (`op_stock.before`
-    bierze tylko operacje z ruchami).
+- **Otwory zrobione przed Adaptive** (2026-12-22, `tests/test_cleared_before.py`):
+  - Otwór wyfrezowany wcześniej był dla libarea ścianą: obszar miał w nim dziurę. Otwór Ø20 w kieszeni
+    80 × 40 nie przepuszczał freza Ø12 między sobą a ścianą i **600 mm² z 3200 zostawało bez słowa**
+    (też w jednym z projektów usera). Teraz z obszaru wycinane są tylko miejsca puste dalej niż
+    1,5 średnicy freza + 2 × Finish XY od materiału (`adaptive._reach`, `start_stock.cleared`),
+    więc frez zawsze przejdzie; po mniejszych otworach jedzie. `_regions` bierze sam obrys stocka.
+  - Wiercenia (cykle) są odejmowane od materiału (`op_stock.before`), tak jak wierci je Verify.
+    Otwory węższe od freza nie dzielą poziomów (`start_stock.area(tool_mm)`): tor bez zmian.
+  - Materiał, do którego frez nie dojdzie (naroża kieszeni po tym samym frezie), nie liczy się
+    (`material_left.found(reached)`): kieszeń nie jest czyszczona drugi raz w powietrzu.
+- **Rough / Medium / Fine w mm** (2026-12-22, `model/accuracy.py`, `ui/accuracy.py`): 150 / 250 / 500
+  komórek na najdłuższym boku to na płycie 998 mm 6,7 / 4 / 2 mm. Teraz komórka jest nie większa niż
+  1 / 0,5 / 0,25 mm, o ile pozwala koszt (promieni tyle co kostka 150 / 250 / 350). Zwarty detal
+  do 125 mm bez zmian; płyta 998 × 153 × 25: 1,64 / 0,98 / 0,70 mm; 303 × 96 × 20 Medium: 0,5.
+  Verify, Play i stock dla następnego mocowania; okna pokazują wielkość komórki. Stock pamięta wybrany
+  poziom (`AvangardeStockLevel`); w starszym pliku 250 komórek znaczy Medium.
+  Odległości w Verify liczone na drobniejszej siatce trójkątów (`stocklab/model._grid_cell`), wynik ten sam.
 - **Simulate** (symulator OpenGL FreeCADa) startuje z siatki (`next_setup.simulator_stock`,
   jedna linijka w `ui/simulation.start`): symulator numeruje wierzchołki 16 bitami (najwyżej
   21845 trójkątów, każdy trójkąt to ściana z 3 wierzchołkami), więc siatka jest upraszczana
@@ -1652,8 +1667,8 @@ potem mocowanie nr 2 (stock po mocowaniu 1) i Adaptive na resztkach.
   dokładności i **Start** (decyzje usera 2026-10-27: przycisk nie może od razu liczyć, okno
   ma być natychmiast; wcześniej przed oknem szło przeliczenie dokumentu 8 s i trójkąty 27 s).
   Start: przeliczenie dokumentu i `prepare` w wątku FreeCADa (okno najpierw pokazuje krok
-  „Reading the program and the part”), potem cięcie w tle. Dokładność: Rough 150 / Medium 250 (na start) / Fine 500
-  komórek, ostatnia zapamiętana (`LastVerifyResolution`); Start liczy też od nowa.
+  „Reading the program and the part”), potem cięcie w tle. Dokładność: Rough / Medium (na start) / Fine
+  (`model/accuracy.py`), ostatnia zapamiętana (`LastVerifyResolution`); Start liczy też od nowa.
   **Export...** (po wyniku): stock z symulacji jako `.ply` z kolorami (Blender, MeshLab) albo
   `.stl` sam kształt (`model.verify.export`); folder zapamiętany (`LastVerifyExportDir`). Cięcie w osobnym wątku Pythona (`engine.verify.run` nie dotyka
   FreeCADa), okno pokazuje krok i pasek „zajęty”. Raport: za głęboko dla każdej operacji
@@ -1810,8 +1825,8 @@ Mocowanie nr 2 to krok 4.
 - **Okno** (CAM > Output > **Play**, `handlers.play`, `ui/playback.py`, `SimulationWindow`,
   ikona `AvangardeCam_Play.svg`): osobne okno („Simulation - Setup 1”, 80% ekranu, na środku;
   można zmaksymalizować albo dać na drugi monitor). U góry: kierunki widoku, Stock / Part
-  (detal przezroczysty, na start wyłączony) / Path, dokładność Rough 150 / Medium 250 / Fine
-  500 komórek (`LastPlaybackResolution`), rozmiar komórki i czas ostatniego rysowania stocka.
+  (detal przezroczysty, na start wyłączony) / Path, dokładność Rough / Medium / Fine
+  (`model/accuracy.py`, `LastPlaybackResolution`), rozmiar komórki i czas ostatniego rysowania stocka.
   W środku widok 3D; po prawej operacje z narzędziem i czasem (klik = początek operacji,
   bieżąca pogrubiona) i **cały program .H** (`QListWidget`, czcionka o stałej szerokości,
   wiersze innych mocowań szare, bieżący wiersz podświetlony i na środku; klik w wiersz = tam,

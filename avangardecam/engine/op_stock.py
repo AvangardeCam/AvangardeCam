@@ -9,8 +9,8 @@ a box stock too, once an operation before it has cut (a Facing, a
 helix milling), and on the stock another setup left (engine.next_setup) with
 what the setup's own operations took from it (a Facing taking the
 allowance off a hole the setup before cleared: no Adaptive in its air). A
-drilling (a cycle, without moves) and an operation that got no path take
-nothing from it.
+drilling takes its holes from it (its cycle, as Verify drills them); an
+operation that got no path takes nothing.
 
 The states follow each other: the stock before operation n is the one
 before n-1 cut by n-1 (model.crashes.simulate, as Verify and the stock a
@@ -84,7 +84,7 @@ def before(op):
     if nc_ops is None:
         return next_setup.material(job)
     # one that got no path (only up to the safe height) cuts nothing: verify.plan refuses it
-    nc_ops = [o for o in nc_ops if o is not None and any(m.kind != nc.RAPID for m in o.moves)]
+    nc_ops = [o for o in nc_ops if o is not None and (o.cycle is not None or any(m.kind != nc.RAPID for m in o.moves))]
     if not nc_ops:
         return next_setup.material(job)
     return _worked_out(job, stock, start, resolution, nc_ops)

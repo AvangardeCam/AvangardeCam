@@ -294,7 +294,7 @@ def _regions(proxy, obj, depths, outline, material=None):
     Z0) on each depth (from the top): in the stock, less the models above
     the depth (and the Z allowance); open to the edge of the stock outside,
     else inside (_picked_regions). The stock: the Job's above the depth,
-    or what there is of material above it (its depths: _stocks)."""
+    or the outline of what there is of material above it (its depths: _stocks)."""
     models = _models(proxy)
     top = proxy.stock.Shape.BoundBox.ZMax
     allowance = obj.ZStockToLeave.Value
@@ -308,7 +308,7 @@ def _regions(proxy, obj, depths, outline, material=None):
             found = start_stock.area(material, depth - allowance, top)
             if found is None:
                 continue
-            stock = _material_stock(found).face
+            stock = _face(found[:1])  # its outline: a hole in it is no wall (_without_empty)
         above = solid_projection(models, depth - allowance)
         left = outline.common(stock)
         if above.Wires:
@@ -373,7 +373,7 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
     from a mesh (engine.op_stock.before), the stock of each level is what
     there is of that material from the level up to where the region's
     material starts (_stocks); a level with nothing worth a pass in a
-    region is left out, and so are the stock's holes (_without_empty)."""
+    region is left out, and so are the places already empty (_without_empty)."""
     import area
 
     if not levels:
@@ -416,17 +416,13 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
     for region, kind in regions:
         is_inside = kind == area.AdaptiveOperationType.ClearingInside
         depths = sorted(region["depths"], reverse=True)
-        for group, stock, above in _stocks(proxy, material, region["region"], is_inside, depths, full, top, allowance, adaptive.finish_xy_mm, rounding):
+        for group, stock, above in _stocks(proxy, material, region["region"], is_inside, depths, full, top, allowance, adaptive.finish_xy_mm, rounding, tool_diameter_mm):
             own = tuple(round(d - EPSILON_MM, 6) + 0.0 for d in group)
             shape = region["region"]
             if "models" in region:  # a floor's (_floor_regions)
                 shape = _out_of_stock(shape, stock.face, region["models"], out)
             walls = shape  # the offset pattern keeps off these; the stock's holes are only no material
-            if material is not None:
-                shape = _without_empty(shape, stock.face, is_inside)
-                if shape is None:  # what there is is thinner than a cell of the stock
-                    left += _missed(region["region"], is_inside, stock.face, tool_diameter_mm, adaptive, picked, own[-1])
-                    continue
+            shape = _without_empty(shape, stock.empty, is_inside)
             if adaptive.experimental_adaptive and is_inside:
                 disk = adaptive_regions.circle(shape)
                 if disk is not None:
@@ -464,29 +460,38 @@ def _missed(region, inside, stock, tool_diameter_mm, adaptive, picked, level):
     return [adaptive_left.box(face, level) for face in areas]
 
 
-def _without_empty(region, stock, inside):
-    """An area to clear (region, flat on Z0) on a stock left by the setup
-    before (stock: _stocks', flat on Z0) without the stock's holes: where
-    that setup took all the material from the level up (a hole it cleared
-    through), there is nothing to clear. libarea only reads the stock's
-    outline and cleared those holes in the air (the user's plate,
-    2026-12-12: 614 mm of feed in a Ø28 hole the first setup had cleared).
-    inside: region is the area to clear, the holes are taken out of it;
-    else it is the area kept out (the models), the holes are added to it.
-    None when nothing of an area to clear is left; as it was when FreeCAD
-    cannot join them. The holes are never larger than where the material
-    is gone (start_stock.area takes more material, never less)."""
-    holes = [Part.Face(w) for f in stock.Faces for w in f.Wires if not w.isSame(f.OuterWire)]
-    if not holes:
+def _without_empty(region, empty, inside):
+    """An area to clear (region, flat on Z0) without the places where the
+    operations or the setup before took all the material (empty: _Stock's,
+    flat on Z0): there is nothing to clear. libarea only reads the stock's
+    outline and cleared a Ø28 hole of the setup before in the air (the
+    user's plate, 2026-12-12: 614 mm of feed).
+
+    What is taken out of the area is a wall for libarea, so it is far
+    enough from the material for the tool to pass between them (_reach).
+    With the holes themselves taken out, a Ø20 hole milled in a pocket 80 x
+    40 kept a Ø12 tool from going between it and the walls: 600 mm² of the
+    pocket's 3200 stayed, without a word (2026-12-22).
+
+    inside: region is the area to clear, the places are taken out of it;
+    else it is the area kept out (the models), they are added to it. As it
+    was when FreeCAD cannot join them."""
+    if empty is None:
         return region
     try:
-        empty = holes[0].fuse(holes[1:]) if len(holes) > 1 else holes[0]
         if inside:
             left = region.cut(empty)
-            return left.removeSplitter() if left.Faces else None
+            return left.removeSplitter() if left.Faces else region
         return region.fuse(empty).removeSplitter()
     except (Part.OCCError, FreeCAD.Base.FreeCADError):
         return region
+
+
+def _reach(tool_diameter_mm, finish_xy_mm):
+    """How far from any material a cleared place is taken out of an area
+    (_without_empty): the tool goes between them, down on a helix of half
+    its diameter, and keeps Finish XY off both."""
+    return 1.5 * tool_diameter_mm + 2.0 * finish_xy_mm
 
 
 def _out_of_stock(region, stock, models, reach_mm):
@@ -607,7 +612,7 @@ def _over(full, level, top):
     return next((z for z in reversed(full) if z > level + 1e-9), top)
 
 
-def _nothing_left(material, region, inside, low, high, finish_xy_mm, rounding_mm=0.0):
+def _nothing_left(material, region, inside, low, high, finish_xy_mm, rounding_mm=0.0, tool_diameter_mm=0.0):
     """No material worth a pass in a region (FreeCAD's: inside, the area to
     clear; outside, the area kept out) of material (a stock model) between
     the heights low and high: none further from the region's edges than
@@ -619,7 +624,11 @@ def _nothing_left(material, region, inside, low, high, finish_xy_mm, rounding_mm
     every level. The stock another setup left is off by up to rounding_mm
     beside its walls (next_setup.rounding_mm) and that much more is left
     out; in a region too narrow for it nothing is known, and the material
-    seen there counts."""
+    seen there counts. What the tool (tool_diameter_mm) does not get to
+    does not count: the corners of a pocket the same tool has cleared. In
+    an area it does not fit in at all, everything does (_missed)."""
+    radius = tool_diameter_mm / 2.0
+    middles = [f for face in region.Faces for f in adaptive_regions.shrunk(face, radius + finish_xy_mm)] if inside and radius > 0.0 else []
     for margin in (rounding_mm, 0.0):
         near = finish_xy_mm + material_left.WORTH_MM + margin
         if inside:
@@ -635,7 +644,10 @@ def _nothing_left(material, region, inside, low, high, finish_xy_mm, rounding_mm
                 return False  # cannot tell: cleared as it is
         else:
             faces = []
-        return not material_left.found(material, adaptive_regions.segments(faces), inside, low, high)
+        reached = None
+        if middles:  # nearer to where the tool's middle goes than its radius
+            reached = adaptive_regions.Near(middles, max(radius - material_left.WORTH_MM - margin, 0.0)).flags
+        return not material_left.found(material, adaptive_regions.segments(faces), inside, low, high, reached)
 
 
 def _offset(face, distance):
@@ -649,13 +661,16 @@ def _offset(face, distance):
 
 class _Stock(NamedTuple):
     """The stock libarea clears an area in: flat on Z0 (Part), and as
-    libarea's paths (the outline first, then the holes in it)."""
+    libarea's paths (the outline first, then the holes in it). empty: the
+    places in it far enough from its material to be left out of an area
+    (_without_empty), flat on Z0, or None."""
 
     face: object
     paths: list
+    empty: object = None
 
 
-def _stocks(proxy, material, region, inside, depths, full, top, allowance, finish_xy_mm, rounding_mm=0.0):
+def _stocks(proxy, material, region, inside, depths, full, top, allowance, finish_xy_mm, rounding_mm=0.0, tool_diameter_mm=0.0):
     """[(depths, _Stock, top)] libarea clears a region (FreeCAD's, inside
     or outside) on (depths: FreeCAD's, EPSILON_MM above their levels, from
     the top); top: where the material of the first of them starts.
@@ -663,7 +678,7 @@ def _stocks(proxy, material, region, inside, depths, full, top, allowance, finis
     The Job's stock (a box, a casting) above the first depth less the Z
     allowance, for all of them; its material starts at the full level over
     the first. A setup starting from a mesh (material: its stock model)
-    has on each depth what there is of it from the depth less the Z
+    or cut before has on each depth what there is of it from the depth less the Z
     allowance up to where it starts: the region's depth before (less
     FLOOR_MM), as the tool cleared the region there; the top of the stock
     on its first depth (start_stock.area: never less than the material).
@@ -671,7 +686,8 @@ def _stocks(proxy, material, region, inside, depths, full, top, allowance, finis
     nothing worth a pass in the region (_nothing_left) is left out; what
     it has stays, so on the depths under it the material starts where it
     started on that depth: no rapid move over it. The depths after each
-    other with the same stock go together."""
+    other with the same stock go together: a hole in it narrower than the
+    tool (drilled before) does not count, it would only part them."""
     if material is None:
         face = solid_projection(proxy.stock.Shape, depths[0] - allowance)
         paths = PathAdaptive.convertTo2d([e for f in face.Faces for e in _discretized(f)])
@@ -681,7 +697,8 @@ def _stocks(proxy, material, region, inside, depths, full, top, allowance, finis
     before = None  # the stock of the depth before, when it is cleared
     for depth in depths:
         level = round(depth - EPSILON_MM, 6)
-        found = start_stock.area(material, depth - allowance, starts - FLOOR_MM if starts < top else top)
+        high = starts - FLOOR_MM if starts < top else top
+        found = start_stock.area(material, depth - allowance, high, tool_diameter_mm)
         if found is None:
             before = None
             continue
@@ -689,11 +706,12 @@ def _stocks(proxy, material, region, inside, depths, full, top, allowance, finis
             groups[-1][0].append(depth)
             starts = level
             continue
-        high = starts - FLOOR_MM if starts < top else top
-        if _nothing_left(material, region, inside, depth - allowance, high, finish_xy_mm, rounding_mm):
+        if _nothing_left(material, region, inside, depth - allowance, high, finish_xy_mm, rounding_mm, tool_diameter_mm):
             before = None
             continue  # its material stays: the next depth starts where it did
         stock = _material_stock(found)
+        if found[1]:
+            stock = stock._replace(empty=_face(start_stock.cleared(material, depth - allowance, high, _reach(tool_diameter_mm, finish_xy_mm))))
         groups.append(([depth], stock, starts))
         before = found
         starts = level
@@ -709,16 +727,20 @@ def _same(a, b):
 
 def _material_stock(found):
     """The _Stock of start_stock.area's (outline, holes)."""
-    import FreeCAD
-
     outline, holes = found
     loops = [outline] + list(holes)
+    return _Stock(_face(loops), [loop.tolist() for loop in loops])
+
+
+def _face(loops):
+    """The face (flat on Z0) with these outlines and holes (loops of (x, y)), None without any."""
+    if not len(loops):
+        return None
     wires = []
     for loop in loops:
         points = [FreeCAD.Vector(float(x), float(y), 0.0) for x, y in loop]
         wires.append(Part.makePolygon(points + points[:1]))
-    face = Part.makeFace(wires, "Part::FaceMakerBullseye")
-    return _Stock(face, [loop.tolist() for loop in loops])
+    return Part.makeFace(wires, "Part::FaceMakerBullseye")
 
 
 def _in_from_outside(stock, start, paths, radius_mm):
