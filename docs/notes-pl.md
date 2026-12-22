@@ -307,7 +307,7 @@ testy `tests/test_start_stock.py` i `tests_gui/test_next_setup.py`):
   każdym przeniesieniu (objętość ~99,8 %).
 - **Adaptive na stocku z siatki** (prośba usera 2026-10-30: „adaptive i symulacja w drugim
   mocowaniu powinny czytać z prawdziwego stocka”): `next_setup.material` robi z siatki model
-  stocka (`stocklab.Stock.from_mesh`, dokładność, z jaką go policzono, albo 250 dla STL), a
+  stocka (`stocklab.Stock.from_mesh`, komórki z `next_setup.cells`, patrz niżej), a
   `engine/adaptive._stocks` daje libarea na każdym poziomie to, co z niego jest **od poziomu
   do poziomu nad nim** w tym samym obszarze (`start_stock.area` → `stocklab.area(..., apart=True)`,
   Lab 50988c1: ostrożnie, nigdy mniej niż materiał; libarea bierze stock jako jeden obrys z
@@ -315,10 +315,10 @@ testy `tests/test_start_stock.py` i `tests_gui/test_next_setup.py`):
   środku). Nad tamtym poziomem narzędzie już zebrało materiał w tym obszarze, więc pod
   schodami zostawionymi przez mocowanie 1 nie ma ścieżek w powietrzu. Pierwszy poziom obszaru
   widzi wszystko do góry stocka. Poziom pomijany (`_nothing_left`), gdy cały materiał leży
-  w pasie Finish XY + 2 przekątne komórki przy krawędziach obszaru albo jest go mniej niż
-  komórka: obrys ostrożny jest do przekątnej komórki większy od materiału, a siatka po
-  mocowaniu 1 ma dna zaokrąglone przy ścianach (narożniki siatki, do pół komórki; w teście
-  75 µm 0,13 mm od ściany), więc libarea objeżdżałaby ścianę w powietrzu na każdym poziomie.
+  w pasie Finish XY + 0,5 mm (`material_left.WORTH_MM`) przy krawędziach obszaru, a po
+  mocowaniu 1 jeszcze + komórka jego siatki (`next_setup.rounding_mm`: dna zaokrąglone przy
+  ścianach, w teście 75 µm 0,13 mm od ściany): libarea objeżdżałaby ścianę w powietrzu na
+  każdym poziomie.
   Materiał pominiętego poziomu zostaje, więc kolejne poziomy obszaru widzą go aż do miejsca,
   gdzie się zaczynał, i kawałek zaczyna się stamtąd (szybki zjazd tylko nad nim, żadnych
   przelotów na szybkim przez resztki). Dno wycięte w mocowaniu 1 leży w siatce kilka µm niżej
@@ -330,6 +330,24 @@ testy `tests/test_start_stock.py` i `tests_gui/test_next_setup.py`):
   i otwór do 8 mm, mocowanie 2 od spodu do Z-10 tnie tylko Z-2 i Z-4 (346 ruchów zamiast 2199,
   0,65 s). Płyta testowa A (kopia): Adaptive z siatką 10 s, z tego warstwy 0,84 s i model
   0,26 s; ścieżka ta sama co z pudełkiem (mocowanie 1 nie ruszało pierścienia wokół płyty).
+- **Adaptive pomijał wąskie obszary bez słowa** (2026-12-22: wcięcie 20 × 11,5 mm na płycie
+  998 mm; pogłębienia Ø8 na płycie 303 mm). Trzy zmiany:
+  - `material_left.cells`: komórki dobrane tak, by model miał tyle promieni co kostka 250
+    (187 500), zamiast 250 na najdłuższym boku. Płyta 998 × 153 × 25: 1 mm zamiast 4;
+    303 × 96 × 20: 0,44 zamiast 1,2; kostka bez zmian. Dotyczy tylko materiału dla Adaptive
+    (`op_stock`, `next_setup.material`); Verify, Play i stock po mocowaniu jak dotąd.
+  - `material_left.found`: czy w obszarze jest materiał, mówią **dokładne końce promieni**, nie
+    komórki (stary pas: 2 przekątne komórki, przy 4 mm 11,4 mm od każdej ściany). Próg 0,5 mm:
+    cieńsze zostaje dla wykańczania; do sprawdzenia na maszynie.
+  - `engine/adaptive_left.py`: obszar z materiałem, który nie dostał toru, choć frez się mieści albo
+    dno wskazano, jest zapisany w operacji i na czerwono w szczegółach (też Report view). Otwór
+    mniejszy od freza przy obróbce całego modelu nie jest zgłaszany (wiercenie).
+  - Przy okazji: `adaptive_regions.shrunk` sprawdza każdy zwężony obszar, bo `makeOffset2D` za
+    środkiem obszaru z drobnymi stopniami oddaje obszar wywrócony, rosnący w ścianę (wzór offset);
+    `adaptive_regions.Near` zamiast powiększania schodkowego obrysu (nie kończyło się); operacja bez toru nie
+    wyłącza już następnych Adaptive.
+  - Zostaje: wiercenia (cykle) nie są odejmowane od materiału dla Adaptive (`op_stock.before`
+    bierze tylko operacje z ruchami).
 - **Simulate** (symulator OpenGL FreeCADa) startuje z siatki (`next_setup.simulator_stock`,
   jedna linijka w `ui/simulation.start`): symulator numeruje wierzchołki 16 bitami (najwyżej
   21845 trójkątów, każdy trójkąt to ściana z 3 wierzchołkami), więc siatka jest upraszczana

@@ -8,7 +8,7 @@
 # top left as it is), ticked again. The clearing: its values,
 # its path down to Z-Depth, the details (live, undo), the program, the
 # simulator, Edit...; a floor picked in the model: the area of that floor,
-# the tool and Z step used last; save and reopen.
+# the tool and Z step used last; save and reopen; an area left out said in red.
 #
 # Run like test_layout.py (see README.md).
 import os
@@ -354,6 +354,15 @@ def step9():
     QtWidgets.QApplication.processEvents()
     check(rows().get("Area") == "1 floor of Body: Z +0.00", "reopened: the details {}".format(rows().get("Area")))
     shot("05_reopened")
+    from avangardecam.engine import adaptive_left
+
+    left = field(panel().view, "AvangardeCamAdaptiveLeftOut")
+    check(not left.isVisible(), "details: nothing left out, nothing said")
+    adaptive_left.keep(ops[1], [adaptive_left.LeftOut(74.0, 126.0, -76.5, -65.0, -21.5)])
+    panel().view.update_view()
+    QtWidgets.QApplication.processEvents()
+    check(left.isVisible() and "X 74.0 to 126.0, Y -76.5 to -65.0, down to Z -21.50 mm" in left.text(), "details: what is left out in red: {}".format(left.text()))  # fmt: skip
+    shot("06_left_out")
     finish()
 
 

@@ -7,10 +7,10 @@ from .dexel import DEFAULT_RESOLUTION, Stock
 from .mesh import surface
 from .model import Model
 from .program import Arc, Line, Operation, simulate
-from .section import area
+from .section import area, material_mask
 from .verify import colors, verify
 
 __all__ = [
-    "DEFAULT_RESOLUTION", "Stock", "area", "cut_arc", "cut_line", "cut_lines", "surface",
+    "DEFAULT_RESOLUTION", "Stock", "area", "cut_arc", "cut_line", "cut_lines", "material_mask", "surface",
     "Model", "Arc", "Line", "Operation", "simulate", "colors", "verify",
 ]

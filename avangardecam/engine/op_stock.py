@@ -6,9 +6,11 @@ model (stocklab.Stock) in the setup's coordinates.
 
 Adaptive clears what there is of it (engine.adaptive.pieces), always: on
 a box stock too, once an operation before it has cut (a Facing, a
-drilling), and on the stock another setup left (engine.next_setup) with
+helix milling), and on the stock another setup left (engine.next_setup) with
 what the setup's own operations took from it (a Facing taking the
-allowance off a hole the setup before cleared: no Adaptive in its air).
+allowance off a hole the setup before cleared: no Adaptive in its air). A
+drilling (a cycle, without moves) and an operation that got no path take
+nothing from it.
 
 The states follow each other: the stock before operation n is the one
 before n-1 cut by n-1 (model.crashes.simulate, as Verify and the stock a
@@ -21,7 +23,7 @@ worked out again once something did. They are kept in memory only
 file stays small): at most MEMORY_MB of them for all open documents, the
 ones used longest ago dropped first, all of a document when it closes.
 After the file is opened again they are worked out at first need
-(seconds: 1.8 s for a 303 x 96 x 20 plate's setup at 250 cells).
+(seconds: 3.9 s for a 998 x 153 x 25 plate's setup, cells of 1 mm).
 
 An Adaptive links the operations before it (LINK_PROPERTY, a property
 hidden in the editor; a hidden link would not count in FreeCAD 26.3's
@@ -41,13 +43,13 @@ import hashlib
 
 from avangardecam.engine import ProjectError
 from avangardecam.engine import freecad_cam as cam
+from avangardecam.model import nc
 
 LINK_PROPERTY = "AvangardeStockBefore"
 
-# cells on the longest edge of a box stock's model (as Verify's Medium)
-RESOLUTION = 250
-# the most memory the states kept take, for all documents (a state of the
-# user's 303 x 96 x 20 plate at 250 cells: 0.4 to 0.7 MB)
+# the most memory the states kept take, for all documents (a state of a
+# plate 998 x 153 x 25: 3 to 4 MB, whatever the shape of the stock about
+# as much: next_setup.cells)
 MEMORY_MB = 256
 # states kept: {(document Uid, setup Name, key): Stock}, the last used last
 _KEPT = collections.OrderedDict()
@@ -74,14 +76,15 @@ def before(op):
     if stock is None:
         return None
     start = next_setup.start_mesh(job)
-    resolution = (getattr(job.Stock, next_setup.ACCURACY_PROPERTY, 0) or RESOLUTION) if start is not None else RESOLUTION
+    resolution = next_setup.cells(job, stock, start)
     try:
         nc_ops = [cam.nc_operation(o) for o in earlier]
     except Exception:
         nc_ops = None  # an operation before without a path: as before
     if nc_ops is None:
         return next_setup.material(job)
-    nc_ops = [o for o in nc_ops if o is not None and o.moves]
+    # one that got no path (only up to the safe height) cuts nothing: verify.plan refuses it
+    nc_ops = [o for o in nc_ops if o is not None and any(m.kind != nc.RAPID for m in o.moves)]
     if not nc_ops:
         return next_setup.material(job)
     return _worked_out(job, stock, start, resolution, nc_ops)

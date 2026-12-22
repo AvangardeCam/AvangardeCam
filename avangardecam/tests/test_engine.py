@@ -2005,16 +2005,16 @@ class TestEngine(unittest.TestCase):
         has no material worth a pass. FreeCAD 26.3's makeOffset2D says so
         with a CADKernelError (no OCCError, as before): Adaptive fell over
         and setup 2's Adaptive cut nothing at all."""
-        import types
-
         import Part
 
+        from avangardecam import stocklab
         from avangardecam.engine import adaptive
 
-        material = types.SimpleNamespace(spacing=(1.0, 1.0, 1.0))
-        region = Part.makePlane(2, 2, FreeCAD.Vector(0, 0, 0))
-        stock = Part.makePlane(20, 20, FreeCAD.Vector(-10, -10, 0))
-        self.assertTrue(adaptive._nothing_left(material, region, True, stock, 0.0))
+        material = stocklab.Stock.box((-10.0, -10.0, -5.0), (10.0, 10.0, 0.0), 20)
+        region = Part.makePlane(0.9, 0.9, FreeCAD.Vector(0, 0, 0))
+        self.assertTrue(adaptive._nothing_left(material, region, True, -5.0, 0.0, 0.0))
+        region = Part.makePlane(2, 2, FreeCAD.Vector(0, 0, 0))  # full of material: whatever the cells (1 mm)
+        self.assertFalse(adaptive._nothing_left(material, region, True, -5.0, 0.0, 0.0))
 
     def test_adaptive_floor_level_arcs_meeting_in_the_stock(self):
         """A demo plate: two pockets 3.5 deep

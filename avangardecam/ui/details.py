@@ -899,6 +899,12 @@ class AdaptiveView(DetailsView):
 
         super().__init__(op.Label, parent=parent)
         self.form.setRowWrapPolicy(QtWidgets.QFormLayout.WrapLongRows)  # the panel is narrow
+        # areas with material and no path (engine.adaptive_left), at the top: seen at once
+        self.left_warning = QtWidgets.QLabel(self)
+        self.left_warning.setObjectName("AvangardeCamAdaptiveLeftOut")
+        self.left_warning.setWordWrap(True)
+        self.left_warning.setStyleSheet(adaptive_dialog.CHECK_STYLE)
+        self.layout().insertWidget(self.layout().indexOf(self.form), self.left_warning)
         self.layout().insertWidget(self.layout().indexOf(self.form), adaptive_dialog.check_label(self))
         self.op = op
         self.job = cam.setup_of(op)
@@ -953,8 +959,12 @@ class AdaptiveView(DetailsView):
         doc.commitTransaction()
 
     def update_view(self):
+        from avangardecam.engine import adaptive_left
         from avangardecam.ui import adaptive_dialog
 
+        left_out = adaptive_left.text(adaptive_left.of(self.op), tr)
+        self.left_warning.setText(left_out)
+        self.left_warning.setVisible(bool(left_out))
         model, adaptive = cam.adaptive_of(self.op)
         faces = cam.adaptive_floors(self.op)
         try:

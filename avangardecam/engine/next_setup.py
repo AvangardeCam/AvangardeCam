@@ -31,6 +31,7 @@ import FreeCAD
 
 from avangardecam.engine import ProjectError
 from avangardecam.engine import freecad_cam as cam
+from avangardecam.model import material_left
 from avangardecam.model import start_stock
 from avangardecam.model import verify as model_verify
 
@@ -54,8 +55,8 @@ SOLID_FILES = (".step", ".stp", ".iges", ".igs", ".brep", ".brp")
 # how far the triangles of a custom solid may be from its faces (the
 # playback's part: they only make the start of a stock model)
 DEFLECTION_MM = 0.02
-# cells on the longest edge of the stock model Adaptive clears (material)
-# when the stock was worked out at no accuracy (a blank from a mesh file)
+# the stock model Adaptive clears (material, engine.op_stock) has as many
+# rays as a cube of this many cells on each edge (cells)
 ADAPTIVE_RESOLUTION = 250
 # triangles of a stock drawn by FreeCAD's simulator (simulator_stock): it
 # numbers the corners in 16 bits, three for each triangle (no more than
@@ -129,18 +130,38 @@ def start_mesh(job):
     return start_stock.Mesh(vertices, np.array(faces, np.int64).reshape(-1, 3))
 
 
+def cells(job, stock, start):
+    """The cells on the longest edge of the stock model Adaptive clears:
+    by the shape of the stock (model.stock.Bounds; material_left.cells),
+    and no fewer than a start mesh (start, or None) was worked out with."""
+    own = getattr(job.Stock, ACCURACY_PROPERTY, 0) if start is not None else 0
+    return max(own or 0, material_left.cells(stock, ADAPTIVE_RESOLUTION))
+
+
+def rounding_mm(job):
+    """How far from a wall the material a setup starts from may be off: the
+    stock another setup left is a surface with its edges rounded off within
+    a cell of them (stocklab.mesh), its floors too where they meet a wall
+    (75 µm, 0.13 mm off the wall in test_start_stock). 0 for a stock as it
+    is (a box, a blank from a file)."""
+    if kind(job) != FROM_SETUP:
+        return 0.0
+    box = job.Stock.Shape.BoundBox
+    return max(box.XLength, box.YLength, box.ZLength) / (getattr(job.Stock, ACCURACY_PROPERTY, 0) or ADAPTIVE_RESOLUTION)
+
+
 def material(job):
     """The material a setup starts from as a stock model (stocklab.Stock,
     the setup's coordinates) when its stock is a mesh (the stock another
-    setup left, a blank from an STL file), at the accuracy it was worked
-    out at: what Adaptive clears (its Stock is only the box around it).
+    setup left, a blank from an STL file), on the cells Adaptive takes
+    (cells): what it clears (its Stock is only the box around it).
     None when the Job's stock is the material (a box, a blank from a STEP
     file)."""
     if kind(job) not in (FROM_SETUP, CUSTOM) or not _is_mesh(source(job)):
         return None
     start = start_mesh(job)
-    resolution = getattr(job.Stock, ACCURACY_PROPERTY, 0) or ADAPTIVE_RESOLUTION
-    return start_stock.block(start_stock.bounds(start), start, resolution)
+    box = start_stock.bounds(start)
+    return start_stock.block(box, start, cells(job, box, start))
 
 
 def simulator_stock(job):

@@ -51,6 +51,7 @@ import math
 import FreeCAD
 import Part
 
+from avangardecam.engine import adaptive_regions
 from avangardecam.model import clearing
 
 OUTSIDE_GAP_MM = 1.0  # as engine.adaptive: the tool goes down this far clear of the stock
@@ -62,18 +63,18 @@ _TINY_MM2 = 1e-4
 
 def _offset(shape, distance):
     """The faces of shape (flat on Z0) grown by distance (negative:
-    shrunk); an empty list when nothing is left."""
+    shrunk, adaptive_regions.shrunk); an empty list when nothing is left."""
     faces = []
     for face in shape.Faces:
+        if distance < 0.0:
+            faces += [f for f in adaptive_regions.shrunk(face, -distance) if f.Area > _TINY_MM2]
+            continue
         try:
             moved = face.makeOffset2D(distance, join=0)
-        except (ValueError, Part.OCCError, FreeCAD.Base.FreeCADError):
-            continue  # shrunk to nothing
-        if moved.Faces and (moved.Area - face.Area) * distance < 0.0:
-            try:
+            if moved.Faces and moved.Area < face.Area:
                 moved = face.makeOffset2D(-distance, join=0)
-            except (ValueError, Part.OCCError, FreeCAD.Base.FreeCADError):
-                continue
+        except (ValueError, Part.OCCError, FreeCAD.Base.FreeCADError):
+            continue
         faces += [f for f in moved.Faces if f.Area > _TINY_MM2]
     if len(faces) > 1 and distance > 0.0:
         fused = faces[0].fuse(faces[1:]).removeSplitter()
@@ -120,13 +121,13 @@ def _inside(face, point):
 
 def _runs(points, reach, cutting):
     """The parts of a closed loop (points) in reach that cut somewhere
-    (a point in cutting): [(closed, points)]."""
-    flags = [any(_inside(f, p) for f in reach) for p in points]
+    (a point in cutting; both adaptive_regions.Near): [(closed, points)]."""
+    flags = reach.flags(points)
     if not any(flags):
         return []
     if all(flags):
         runs = [(True, points)]
-        return runs if any(any(_inside(f, p) for f in cutting) for p in points) else []
+        return runs if any(cutting.flags(points)) else []
     first = flags.index(False)  # start where the loop is out of reach
     order = points[first:] + points[:first]
     flags = flags[first:] + flags[:first]
@@ -139,7 +140,7 @@ def _runs(points, reach, cutting):
             run = []
     if run:
         runs.append((False, run))
-    return [r for r in runs if len(r[1]) > 1 and any(any(_inside(f, p) for f in cutting) for p in r[1])]
+    return [r for r in runs if len(r[1]) > 1 and any(cutting.flags(r[1]))]
 
 
 def _with_cleared(region, stock):
@@ -170,7 +171,7 @@ def _sections(points, cutting, closed):
     more than AIR_MM, it goes over at the lift height (LINK, as libarea's
     ways over cleared floor), else it cuts. An open run keeps no more than
     OUTSIDE_GAP_MM of air at its ends (the tool goes down there)."""
-    flags = [any(_inside(f, p) for f in cutting) for p in points]
+    flags = cutting.flags(points)
     if not any(flags):
         return []
     # a point's neighbours too: the tool takes some there between the points
@@ -242,10 +243,10 @@ def plan(region, stock, inside, tool_diameter_mm, adaptive, tolerance):
         material = stock.cut(region) if region.Faces else stock
     if not material.Faces or material.Area < _TINY_MM2:
         return []
-    reach = _offset(material, radius + OUTSIDE_GAP_MM)
-    cutting = _offset(material, radius - 0.01)  # the tool centre there takes some of it
+    reach = adaptive_regions.Near(material.Faces, radius + OUTSIDE_GAP_MM)
+    cutting = adaptive_regions.Near(material.Faces, radius - 0.01)  # the tool centre there takes some of it
     if not inside and not region.Faces:  # nothing kept out: the whole stock, from beside it in
-        region, inside = _compound(reach), True
+        region, inside = _compound(_offset(material, radius + OUTSIDE_GAP_MM)), True
     free0 = _compound(_offset(region, -first)) if inside else None  # where the tool centre may go
     if inside and not free0.Faces:
         return []  # narrower than the tool

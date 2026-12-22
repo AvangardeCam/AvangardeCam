@@ -37,10 +37,12 @@ import Part
 import Path
 import Path.Op.Adaptive as PathAdaptive
 
+from avangardecam.engine import adaptive_left
 from avangardecam.engine import adaptive_regions
 from avangardecam.engine import adaptive_offset
 from avangardecam.engine import freecad_versions as versions
 from avangardecam.model import adaptive_round, clearing
+from avangardecam.model import material_left
 from avangardecam.model import nc
 from avangardecam.model import operations
 from avangardecam.model import start_stock
@@ -375,10 +377,12 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
     import area
 
     if not levels:
+        adaptive_left.keep(obj, [])
         return []
-    from avangardecam.engine import op_stock
+    from avangardecam.engine import freecad_cam, next_setup, op_stock
 
     material = op_stock.before(obj)  # what the operations before it left (user, 2026-12-12)
+    rounding = next_setup.rounding_mm(freecad_cam.setup_of(obj)) if material is not None else 0.0
     full = [z for z in levels if z in adaptive.full_levels(top)]
     shifted = [z + EPSILON_MM for z in full]
     if obj.Base:
@@ -391,7 +395,9 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
     found = [(inside, outside)]
     floors = floor_faces([o.Shape for o in proxy.model])
     within = None
+    picked = []
     if obj.Base:
+        picked = [_flat(face) for face in _picked(obj)]
         floors = under(floors, _picked(obj))
         within = _outline(_picked(obj), tool_diameter_mm / 2.0)  # as _picked_regions
     reach = FLOOR_REACH * tool_diameter_mm + adaptive.finish_xy_mm
@@ -405,11 +411,12 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
         regions += [(region, area.AdaptiveOperationType.ClearingInside) for region in inside]
     allowance = obj.ZStockToLeave.Value
     result = []
+    left = []  # areas with material and no path (engine.adaptive_left)
     out = tool_diameter_mm + adaptive.finish_xy_mm + OUTSIDE_GAP_MM
     for region, kind in regions:
         is_inside = kind == area.AdaptiveOperationType.ClearingInside
         depths = sorted(region["depths"], reverse=True)
-        for group, stock, above in _stocks(proxy, material, region["region"], is_inside, depths, full, top, allowance, adaptive.finish_xy_mm):
+        for group, stock, above in _stocks(proxy, material, region["region"], is_inside, depths, full, top, allowance, adaptive.finish_xy_mm, rounding):
             own = tuple(round(d - EPSILON_MM, 6) + 0.0 for d in group)
             shape = region["region"]
             if "models" in region:  # a floor's (_floor_regions)
@@ -417,8 +424,9 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
             walls = shape  # the offset pattern keeps off these; the stock's holes are only no material
             if material is not None:
                 shape = _without_empty(shape, stock.face, is_inside)
-                if shape is None:
-                    continue  # all of it emptied by the setup before
+                if shape is None:  # what there is is thinner than a cell of the stock
+                    left += _missed(region["region"], is_inside, stock.face, tool_diameter_mm, adaptive, picked, own[-1])
+                    continue
             if adaptive.experimental_adaptive and is_inside:
                 disk = adaptive_regions.circle(shape)
                 if disk is not None:
@@ -431,11 +439,29 @@ def pieces(proxy, obj, levels, top, tool_diameter_mm, adaptive):
             else:
                 path2d = PathAdaptive.convertTo2d(_discretized(shape))
                 cleared = _clear_area(obj, adaptive, tool_diameter_mm, kind, stock.paths, path2d)
+            if not cleared:
+                left += _missed(region["region"], is_inside, stock.face, tool_diameter_mm, adaptive, picked, own[-1])
             for helix, start, paths in cleared:
                 if helix is None:
                     start, paths = _in_from_outside(stock.face, start, paths, tool_diameter_mm / 2.0)
                 result.append(clearing.Piece(own, above, helix, start, paths))
+    adaptive_left.keep(obj, left)
     return result
+
+
+def _missed(region, inside, stock, tool_diameter_mm, adaptive, picked, level):
+    """What to say (adaptive_left.LeftOut) of an area with material that got
+    no path down to level, when the user would expect one: it is cleared
+    from outside (region: the area kept out), the tool fits in with the
+    smallest helix, or a floor picked for the operation lies there (picked:
+    flat on Z0). Not a hole smaller than the tool: it is drilled."""
+    if inside:
+        room = tool_diameter_mm * (1.0 + HELICES[-1]) / 2.0 + adaptive.finish_xy_mm
+        areas = [face for face in region.Faces if adaptive_regions.shrunk(face, room) or any(face.common(p).Area > SLIVER_MM2 for p in picked)]
+    else:
+        around = stock.cut(region) if region.Faces else stock
+        areas = [face for face in around.Faces if face.Area > SLIVER_MM2]
+    return [adaptive_left.box(face, level) for face in areas]
 
 
 def _without_empty(region, stock, inside):
@@ -581,33 +607,35 @@ def _over(full, level, top):
     return next((z for z in reversed(full) if z > level + 1e-9), top)
 
 
-def _nothing_left(material, region, inside, stock, finish_xy_mm):
-    """No material worth a pass for libarea in a region (FreeCAD's: inside,
-    the area to clear; outside, the area kept out) on a stock of material
-    (_stocks, flat on Z0): none further from the region's edges than
-    Finish XY and two diagonals of a cell, or less than a cell of it.
+def _nothing_left(material, region, inside, low, high, finish_xy_mm, rounding_mm=0.0):
+    """No material worth a pass in a region (FreeCAD's: inside, the area to
+    clear; outside, the area kept out) of material (a stock model) between
+    the heights low and high: none further from the region's edges than
+    Finish XY and WORTH_MM (model.material_left, by the exact ends of the
+    stock's rays: whatever its cells).
 
-    Where the setup before cut along a wall already, the stock still has
-    some beside it, and libarea would go round the wall in the air on every
-    level: start_stock.area takes up to the diagonal of a cell more than
-    the material (never less), and the stock left has its floors rounded
-    down where they meet a wall, by up to half a cell within a cell of it
-    (its surface's corners; 75 µm 0.13 mm off the wall in test_start_stock)."""
-    cell = float(max(material.spacing[0], material.spacing[1]))
-    band = finish_xy_mm + 2.0 * math.sqrt(2.0) * cell + EPSILON_MM
-    pieces = []
-    for face in region.Faces:
-        try:
-            pieces += _offset(face, -band if inside else band).Faces
-        except (Part.OCCError, FreeCAD.Base.FreeCADError):  # 26.3: "offset result has no wires" is a CADKernelError
-            if not inside:
+    Where a tool cut along a wall already there is still Finish XY of
+    material beside it, and libarea would go round the wall in the air on
+    every level. The stock another setup left is off by up to rounding_mm
+    beside its walls (next_setup.rounding_mm) and that much more is left
+    out; in a region too narrow for it nothing is known, and the material
+    seen there counts."""
+    for margin in (rounding_mm, 0.0):
+        near = finish_xy_mm + material_left.WORTH_MM + margin
+        if inside:
+            faces = [f for face in region.Faces for f in adaptive_regions.shrunk(face, near)]
+            if not faces:
+                if margin > 0.0:
+                    continue
+                return True
+        elif region.Faces:
+            try:
+                faces = _fused([f for face in region.Faces for f in _offset(face, near).Faces]).Faces
+            except (Part.OCCError, FreeCAD.Base.FreeCADError, IndexError):
                 return False  # cannot tell: cleared as it is
-            # shrunk to nothing: no material beyond the band
-    if inside:
-        left = stock.common(Part.makeCompound(pieces)) if pieces else Part.Shape()
-    else:
-        left = stock.cut(Part.makeCompound(pieces)) if pieces else stock
-    return not left.Faces or left.Area < cell * cell
+        else:
+            faces = []
+        return not material_left.found(material, adaptive_regions.segments(faces), inside, low, high)
 
 
 def _offset(face, distance):
@@ -627,7 +655,7 @@ class _Stock(NamedTuple):
     paths: list
 
 
-def _stocks(proxy, material, region, inside, depths, full, top, allowance, finish_xy_mm):
+def _stocks(proxy, material, region, inside, depths, full, top, allowance, finish_xy_mm, rounding_mm=0.0):
     """[(depths, _Stock, top)] libarea clears a region (FreeCAD's, inside
     or outside) on (depths: FreeCAD's, EPSILON_MM above their levels, from
     the top); top: where the material of the first of them starts.
@@ -661,10 +689,11 @@ def _stocks(proxy, material, region, inside, depths, full, top, allowance, finis
             groups[-1][0].append(depth)
             starts = level
             continue
-        stock = _material_stock(found)
-        if _nothing_left(material, region, inside, stock.face, finish_xy_mm):
+        high = starts - FLOOR_MM if starts < top else top
+        if _nothing_left(material, region, inside, depth - allowance, high, finish_xy_mm, rounding_mm):
             before = None
             continue  # its material stays: the next depth starts where it did
+        stock = _material_stock(found)
         groups.append(([depth], stock, starts))
         before = found
         starts = level
